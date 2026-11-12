@@ -1,23 +1,62 @@
+/**
+ * PrayerTimeService
+ *
+ * Prayer times are calculated ON THE DEVICE (adhan-js, see services/prayer/)
+ * using the calculation method of the user's country, so they work offline,
+ * never depend on a third-party API being up, and match the local authority.
+ *
+ *   - Method:   automatic by country (services/prayer/methods.js) or user's choice
+ *   - Asr:      user's choice, else regional default (Hanafi in South/Central Asia)
+ *   - High-latitude rule + polar-circle resolution always applied
+ *   - London:   official London Unified Prayer Timetable via our Cloud Function
+ *               proxy (falls back to on-device calculation if unreachable)
+ *
+ * Accuracy against official timetables is checked by
+ * `npm run verify:prayer-times`.
+ */
+
 import StorageService from './StorageService';
+import { calculateDayWithNeighbours } from './prayer/calculator';
+import {
+    METHODS,
+    listMethods,
+    recommendMethodKey,
+    recommendSchool,
+    countryFromTimeZone,
+    isValidMethodKey,
+    isValidHighLatitudeRule,
+    HIGH_LATITUDE_RULES,
+} from './prayer/methods';
+import {
+    PRAYER_ORDER,
+    getDeviceTimeZone,
+    ymdInZone,
+    formatHHMM,
+    zonedTimeToUtc,
+    parseTimeInZone,
+    buildDayInstants,
+    getPrayerStatus,
+    reviveInstants,
+    projectInstantsToDay,
+    getZonedParts,
+    addMinutes,
+    addDays,
+} from './prayer/time';
+import { getHijriDate, formatHijriDate } from './prayer/hijri';
 
-const ALADHAN_API_BASE = 'https://api.aladhan.com/v1';
-const LONDON_API = 'https://www.londonprayertimes.com/api/times/?format=json&key=bb82e0db-c7fc-4250-9c07-788cb6a56cb2';
+// Cloud Function proxy for londonprayertimes.com (keeps the API key server-side).
+// See functions/index.js → londonPrayerTimes.
+const LONDON_PROXY_URL = 'https://us-central1-ajrapp-8398a.cloudfunctions.net/londonPrayerTimes';
+const LONDON_TIMEZONE = 'Europe/London';
+const NETWORK_TIMEOUT_MS = 6000;
+const RETRY_AFTER_FAILURE_MS = 10 * 60 * 1000; // back off from the network after a failure
 
-// London coordinates (approximate center)
 const LONDON_BOUNDS = {
     minLat: 51.28,
     maxLat: 51.70,
     minLng: -0.51,
     maxLng: 0.33,
 };
-
-// 1 = University of Islamic Sciences, Karachi
-const DEFAULT_METHOD = 1;
-
-// 0 = Shafi, 1 = Hanafi
-const DEFAULT_SCHOOL = 1;
-
-const PRAYER_ORDER = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
 const PRAYER_DISPLAY_NAMES = {
     Fajr: 'Fajr',
@@ -28,781 +67,627 @@ const PRAYER_DISPLAY_NAMES = {
     Isha: 'Isha',
 };
 
-/**
- * Estimate timezone from coordinates
- * Uses a simple lat-based guess as fallback when API doesn't provide timezone
- */
-const estimateTimezoneFromCoordinates = (latitude, longitude) => {
-    // London
-    if (isInLondon(latitude, longitude)) {
-        return 'Europe/London';
-    }
+const ADJUSTMENT_KEYS = { Fajr: 'fajr', Sunrise: 'sunrise', Dhuhr: 'dhuhr', Asr: 'asr', Maghrib: 'maghrib', Isha: 'isha' };
+const GREGORIAN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June',
+    'July', 'August', 'September', 'October', 'November', 'December'];
 
-    // Pakistan
-    if (latitude >= 23 && latitude <= 37 && longitude >= 61 && longitude <= 77) {
-        return 'Asia/Karachi';
-    }
+// ─── small helpers ───────────────────────────────────────────
 
-    // Turkey
-    if (latitude >= 36 && latitude <= 42 && longitude >= 26 && longitude <= 45) {
-        return 'Europe/Istanbul';
-    }
+const isInLondon = (latitude, longitude) => (
+    latitude >= LONDON_BOUNDS.minLat &&
+    latitude <= LONDON_BOUNDS.maxLat &&
+    longitude >= LONDON_BOUNDS.minLng &&
+    longitude <= LONDON_BOUNDS.maxLng
+);
 
-    // Middle East / Gulf
-    if (latitude >= 12 && latitude <= 42 && longitude >= 35 && longitude <= 60) {
-        if (longitude >= 54) return 'Asia/Dubai';       // UAE, Oman
-        if (longitude >= 43 && latitude <= 30) return 'Asia/Riyadh'; // Saudi, Yemen
-        if (longitude >= 43) return 'Asia/Baghdad';     // Iraq
-        return 'Asia/Riyadh';
-    }
-
-    // North Africa
-    if (latitude >= 15 && latitude <= 37 && longitude >= -17 && longitude <= 35) {
-        if (longitude <= 0) return 'Africa/Casablanca';
-        if (longitude <= 12) return 'Africa/Algiers';
-        return 'Africa/Cairo';
-    }
-
-    // Sub-Saharan Africa
-    if (latitude >= -35 && latitude <= 15 && longitude >= -17 && longitude <= 52) {
-        if (longitude <= 15) return 'Africa/Lagos';
-        if (longitude <= 35) return 'Africa/Nairobi';
-        return 'Africa/Nairobi';
-    }
-
-    // Western Europe (excluding London)
-    if (latitude >= 36 && latitude <= 71 && longitude >= -10 && longitude <= 25) {
-        if (longitude <= 0) return 'Europe/Lisbon';
-        if (longitude <= 8) return 'Europe/Paris';
-        if (longitude <= 15) return 'Europe/Berlin';
-        return 'Europe/Athens';
-    }
-
-    // Eastern Europe / Russia west
-    if (latitude >= 36 && latitude <= 71 && longitude >= 25 && longitude <= 60) {
-        if (longitude <= 35) return 'Europe/Moscow';
-        return 'Europe/Moscow';
-    }
-
-    // South Asia (India, Bangladesh, Sri Lanka)
-    if (latitude >= 5 && latitude <= 35 && longitude >= 68 && longitude <= 92) {
-        if (longitude <= 82) return 'Asia/Kolkata';
-        return 'Asia/Dhaka';
-    }
-
-    // Southeast Asia
-    if (latitude >= -10 && latitude <= 28 && longitude >= 92 && longitude <= 141) {
-        if (longitude <= 105) return 'Asia/Bangkok';
-        if (longitude <= 120) return 'Asia/Kuala_Lumpur';
-        return 'Asia/Tokyo';
-    }
-
-    // East Asia
-    if (latitude >= 18 && latitude <= 54 && longitude >= 100 && longitude <= 150) {
-        if (longitude <= 125) return 'Asia/Shanghai';
-        return 'Asia/Tokyo';
-    }
-
-    // North America
-    if (latitude >= 15 && latitude <= 72 && longitude >= -170 && longitude <= -50) {
-        if (longitude >= -80) return 'America/New_York';
-        if (longitude >= -100) return 'America/Chicago';
-        if (longitude >= -115) return 'America/Denver';
-        return 'America/Los_Angeles';
-    }
-
-    // South America
-    if (latitude >= -56 && latitude <= 15 && longitude >= -82 && longitude <= -34) {
-        if (longitude >= -50) return 'America/Sao_Paulo';
-        return 'America/Bogota';
-    }
-
-    // Australia / Oceania
-    if (latitude >= -50 && latitude <= -10 && longitude >= 110 && longitude <= 180) {
-        return 'Australia/Sydney';
-    }
-
-    // Last resort: try device timezone (better than raw UTC)
-    try {
-        const deviceTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        if (deviceTz) {
-            console.log('PrayerTimeService: Using device timezone as fallback:', deviceTz);
-            return deviceTz;
-        }
-    } catch (e) { /* ignore */ }
-
-    console.warn('PrayerTimeService: Could not determine timezone, using UTC');
-    return 'UTC';
-};
-
-/**
- * Check if coordinates are within London bounds
- */
-const isInLondon = (latitude, longitude) => {
-    return (
-        latitude >= LONDON_BOUNDS.minLat &&
-        latitude <= LONDON_BOUNDS.maxLat &&
-        longitude >= LONDON_BOUNDS.minLng &&
-        longitude <= LONDON_BOUNDS.maxLng
+const withTimeout = (promise, ms = NETWORK_TIMEOUT_MS) => new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error(`Timed out after ${ms}ms`)), ms);
+    promise.then(
+        (v) => { clearTimeout(t); resolve(v); },
+        (e) => { clearTimeout(t); reject(e); },
     );
+});
+
+const toIsoMap = (instants) => {
+    const out = {};
+    for (const name of PRAYER_ORDER) {
+        if (instants?.[name]) out[name] = new Date(instants[name]).toISOString();
+    }
+    return out;
 };
 
 /**
- * Parse time string (HH:MM) into Date using provided base date
- * WITHOUT timezone conversion - used for local timezone times
+ * Parse time string (HH:MM) into a Date on `baseDate`'s device-local day.
+ * Kept for backward compatibility; prefer parseTimeToDateWithTimezone.
  */
 const parseTimeToDate = (timeString, baseDate = new Date()) => {
     if (!timeString) return null;
-
-    const cleanTime = timeString.split(' ')[0];
-    const [hours, minutes] = cleanTime.split(':').map(Number);
-
+    const [hours, minutes] = timeString.split(' ')[0].split(':').map(Number);
     const date = new Date(baseDate);
     date.setHours(hours, minutes, 0, 0);
-
     return date;
 };
 
 /**
- * Parse prayer time with timezone awareness
- * Converts a local time string (HH:MM) in the given IANA timezone to an absolute UTC Date.
- *
- * APPROACH: Calculate the timezone's UTC offset mathematically by comparing
- * wall-clock components (from Intl.DateTimeFormat) against the actual UTC time
- * of baseDate. This is 100% platform-independent — no string parsing of
- * timezone abbreviations (BST, EDT, etc.) which vary across platforms/locales.
- *
- * @param {string} timeString - Time in HH:MM format (in prayer location's timezone)
- * @param {string} timezone - IANA timezone (e.g., 'Europe/London', 'Asia/Karachi')
- * @param {Date}   baseDate  - Reference date for determining day/month/year context
- * @returns {Date} - Absolute UTC Date that can be compared with new Date()
+ * "HH:MM" in an IANA timezone on the calendar day of `baseDate` → absolute Date.
+ * The UTC offset is taken at the prayer instant itself, so DST-transition
+ * days are handled correctly.
  */
-const parseTimeToDateWithTimezone = (timeString, timezone = 'UTC', baseDate = new Date()) => {
-    if (!timeString) return null;
+const parseTimeToDateWithTimezone = (timeString, timezone = 'UTC', baseDate = new Date()) =>
+    parseTimeInZone(timeString, timezone || 'UTC', baseDate);
 
-    const cleanTime = timeString.split(' ')[0];
-    const [prayerHours, prayerMinutes] = cleanTime.split(':').map(Number);
-
-    const formatter = new Intl.DateTimeFormat('en-US', {
-        timeZone: timezone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false,
-    });
-
-    const parts = formatter.formatToParts(baseDate);
-    const tzYear = parseInt(parts.find(p => p.type === 'year').value, 10);
-    const tzMonth = parseInt(parts.find(p => p.type === 'month').value, 10) - 1;
-    const tzDay = parseInt(parts.find(p => p.type === 'day').value, 10);
-    const tzHours = parseInt(parts.find(p => p.type === 'hour').value, 10);
-    const tzMinutes = parseInt(parts.find(p => p.type === 'minute').value, 10);
-    const tzSeconds = parseInt(parts.find(p => p.type === 'second').value, 10);
-
-    // Calculate UTC offset mathematically:
-    // "asIfUtcMs" treats the wall-clock values as if they were UTC
-    // The difference between that and the actual UTC time (baseDate.getTime())
-    // gives us the timezone's offset in milliseconds.
-    const asIfUtcMs = Date.UTC(tzYear, tzMonth, tzDay, tzHours, tzMinutes, tzSeconds);
-    const offsetMs = asIfUtcMs - baseDate.getTime();
-
-    // Now build the prayer time: same date, but with the prayer's hours/minutes,
-    // then subtract the offset to get the true UTC instant.
-    const localPrayerUtcMs = Date.UTC(tzYear, tzMonth, tzDay, prayerHours, prayerMinutes, 0) - offsetMs;
-
-    const result = new Date(localPrayerUtcMs);
-    console.log(`[TZ-PARSE] ${timeString} in ${timezone} => ${result.toISOString()} (offset=${Math.round(offsetMs/3600000)}h)`);
-    return result;
-};
-
-/**
- * Format time from 24h to 12h
- */
 const formatTo12Hour = (timeString) => {
     if (!timeString) return '';
-
-    const cleanTime = timeString.split(' ')[0];
-    const [hours, minutes] = cleanTime.split(':').map(Number);
-
+    const [hours, minutes] = timeString.split(' ')[0].split(':').map(Number);
     const period = hours >= 12 ? 'PM' : 'AM';
     const hour12 = hours % 12 || 12;
-
     return `${hour12}:${minutes.toString().padStart(2, '0')} ${period}`;
 };
 
+/** Backward-compatible name; the device timezone is now always authoritative. */
+const estimateTimezoneFromCoordinates = () => getDeviceTimeZone();
+
+// ─── location → country (for method selection) ──────────────
+
+const geoMemo = new Map(); // locationHash → geo
+let geocodeUnavailableUntil = 0;
+
+const getCountryInfo = async (latitude, longitude) => {
+    const memoKey = `${Math.round(latitude * 100) / 100},${Math.round(longitude * 100) / 100}`;
+    if (geoMemo.has(memoKey)) return geoMemo.get(memoKey);
+
+    const cached = await StorageService.getPrayerGeo(latitude, longitude);
+    if (cached?.sameLocation && cached.isoCountryCode) {
+        geoMemo.set(memoKey, cached);
+        return cached;
+    }
+
+    if (Date.now() >= geocodeUnavailableUntil) {
+        try {
+            const Location = require('expo-location');
+            const results = await withTimeout(Location.reverseGeocodeAsync({ latitude, longitude }));
+            const r = results?.[0];
+            if (r?.isoCountryCode) {
+                const geo = {
+                    city: r.city || r.subregion || r.region || 'Unknown',
+                    country: r.country || '',
+                    isoCountryCode: r.isoCountryCode.toUpperCase(),
+                };
+                await StorageService.savePrayerGeo(latitude, longitude, geo);
+                geoMemo.set(memoKey, geo);
+                return geo;
+            }
+        } catch (e) {
+            console.warn('PrayerTimeService: reverse geocoding unavailable, using timezone fallback:', e?.message);
+            geocodeUnavailableUntil = Date.now() + RETRY_AFTER_FAILURE_MS;
+        }
+    }
+
+    // Offline: the device timezone is a reliable country hint; else last known.
+    const tzCountry = countryFromTimeZone(getDeviceTimeZone());
+    const geo = {
+        city: cached?.sameLocation ? cached.city : 'Unknown',
+        country: cached?.sameLocation ? cached.country : '',
+        isoCountryCode: tzCountry || cached?.isoCountryCode || null,
+    };
+    // Not memoised: retry geocoding next time.
+    return geo;
+};
+
+// ─── London Unified Prayer Timetable ─────────────────────────
+
+const londonMemo = new Map(); // YYYY-MM-DD → timings (session cache)
+let londonUnavailableUntil = 0; // skip the network for a while after a failure
+
+/** London API returns 12-hour times without AM/PM for afternoon prayers. */
+const londonTo24 = (value, prayer) => {
+    if (!value) return value;
+    let [h, m] = value.split(':').map(Number);
+    if (prayer === 'Dhuhr' && h < 10) h += 12;
+    if (['Asr', 'Maghrib', 'Isha'].includes(prayer) && h < 12) h += 12;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+};
+
+const LONDON_BOUNDS_BY_PRAYER = {
+    Fajr: [1, 7], Sunrise: [3, 9], Dhuhr: [11, 14], Asr: [13, 19], Maghrib: [15, 22], Isha: [17, 24],
+};
+
 /**
- * Check if current time is between Maghrib and Isha (evening prayer times)
- * Used for London to show dark theme only during Maghrib and Isha, not entire evening
+ * Official London timings for a date (YYYY-MM-DD, London time), or null.
+ * @returns {Promise<{Fajr, Sunrise, Dhuhr, Asr, Maghrib, Isha} | null>}
  */
-const isBetweenMaghribAndIsha = async (latitude, longitude) => {
+const fetchLondonTimings = async (ymd, school) => {
+    const memoKey = `${ymd}|${school}`;
+    if (londonMemo.has(memoKey)) return londonMemo.get(memoKey);
+    if (Date.now() < londonUnavailableUntil) return null;
     try {
-        console.log('isBetweenMaghribAndIsha called with coords:', { latitude, longitude });
-
-        const prayerData = await PrayerTimeService.getCompletePrayerData(latitude, longitude);
-        if (!prayerData?.maghribTime || !prayerData?.timings?.Isha) {
-            console.warn('No Maghrib or Isha time available');
-            return null;
+        const res = await withTimeout(fetch(`${LONDON_PROXY_URL}?date=${ymd}`));
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const timings = {
+            Fajr: londonTo24(data.fajr, 'Fajr'),
+            Sunrise: londonTo24(data.sunrise, 'Sunrise'),
+            Dhuhr: londonTo24(data.dhuhr, 'Dhuhr'),
+            Asr: londonTo24(school === 1 ? data.asr_2 : data.asr, 'Asr'),
+            Maghrib: londonTo24(data.magrib, 'Maghrib'),
+            Isha: londonTo24(data.isha, 'Isha'),
+        };
+        for (const [name, [min, max]] of Object.entries(LONDON_BOUNDS_BY_PRAYER)) {
+            const h = Number((timings[name] || '').split(':')[0]);
+            if (!timings[name] || !(h >= min && h <= max)) {
+                throw new Error(`Implausible ${name} ${timings[name]}`);
+            }
         }
+        londonMemo.set(memoKey, timings);
+        return timings;
+    } catch (error) {
+        console.warn('PrayerTimeService: London timetable unavailable, calculating on device:', error?.message);
+        londonUnavailableUntil = Date.now() + RETRY_AFTER_FAILURE_MS;
+        return null;
+    }
+};
 
-        const timezone = prayerData.timezone || 'UTC';
-        console.log('isBetweenMaghribAndIsha - Using timezone:', timezone, 'for city:', prayerData.city);
+// ─── settings ────────────────────────────────────────────────
 
-        // Parse Maghrib time
-        const maghribDate = timezone && timezone !== 'UTC'
-            ? parseTimeToDateWithTimezone(prayerData.maghribTime, timezone)
-            : parseTimeToDate(prayerData.maghribTime);
+/**
+ * Resolve the settings used for a location.
+ * @param {Object} [overrides] { school } — explicit school wins over storage
+ */
+const getCalculationSettings = async (latitude, longitude, overrides = {}) => {
+    const [storedMethod, storedSchool, storedHighLat, adjustments, geo] = await Promise.all([
+        StorageService.getCalculationMethod(),
+        StorageService.getSchoolPreference(),
+        StorageService.getHighLatitudeRule(),
+        StorageService.getPrayerAdjustments(),
+        getCountryInfo(latitude, longitude),
+    ]);
 
-        // Parse Isha time (next day's Fajr is considered as end of Isha)
-        let ishaDate = timezone && timezone !== 'UTC'
-            ? parseTimeToDateWithTimezone(prayerData.timings.Isha, timezone)
-            : parseTimeToDate(prayerData.timings.Isha);
+    const countryCode = geo?.isoCountryCode || null;
+    const recommendedMethodKey = recommendMethodKey(countryCode);
+    const isAutoMethod = !isValidMethodKey(storedMethod);
+    const methodKey = isAutoMethod ? recommendedMethodKey : storedMethod;
 
-        if (!maghribDate || !ishaDate) {
-            console.warn('Failed to parse Maghrib or Isha date');
-            return null;
+    const recommendedSchool = recommendSchool(countryCode);
+    const explicitSchool = overrides.school === 0 || overrides.school === 1 ? overrides.school : null;
+    const school = explicitSchool ?? storedSchool ?? recommendedSchool;
+
+    const useLondonTimetable = isAutoMethod && isInLondon(latitude, longitude);
+
+    return {
+        methodKey,
+        methodLabel: useLondonTimetable ? 'London Unified Prayer Timetable' : METHODS[methodKey].label,
+        isAutoMethod,
+        recommendedMethodKey,
+        school,
+        isAutoSchool: explicitSchool === null && storedSchool === null,
+        recommendedSchool,
+        highLatitudeRule: isValidHighLatitudeRule(storedHighLat) ? storedHighLat : 'auto',
+        adjustments: adjustments || {},
+        countryCode,
+        city: geo?.city || 'Unknown',
+        country: geo?.country || '',
+        useLondonTimetable,
+    };
+};
+
+// ─── core calculation ────────────────────────────────────────
+
+/**
+ * Prayer times for one day (lightweight: no hijri formatting, no caching).
+ *
+ * @returns {Promise<{ date, timings, instants, timezone, nextFajrAt, previousIshaAt,
+ *                     methodKey, methodLabel, school, source, settings, hijri }>}
+ */
+const getPrayerTimesForDate = async (latitude, longitude, date = new Date(), overrides = {}) => {
+    const settings = overrides.settings || await getCalculationSettings(latitude, longitude, overrides);
+
+    if (settings.useLondonTimetable) {
+        const ymd = ymdInZone(date, LONDON_TIMEZONE);
+        const [y, m, d] = ymd.split('-').map(Number);
+        const noon = zonedTimeToUtc(y, m, d, 12, 0, LONDON_TIMEZONE);
+        const [today, yesterday, tomorrow] = await Promise.all([
+            fetchLondonTimings(ymd, settings.school),
+            fetchLondonTimings(ymdInZone(addDays(noon, -1), LONDON_TIMEZONE), settings.school),
+            fetchLondonTimings(ymdInZone(addDays(noon, 1), LONDON_TIMEZONE), settings.school),
+        ]);
+        if (today) {
+            const adjust = (instants) => {
+                const out = {};
+                for (const [name, at] of Object.entries(instants)) {
+                    out[name] = addMinutes(at, Number(settings.adjustments?.[ADJUSTMENT_KEYS[name]]) || 0);
+                }
+                return out;
+            };
+            const instants = adjust(buildDayInstants(today, LONDON_TIMEZONE, noon));
+            const timings = {};
+            for (const name of PRAYER_ORDER) timings[name] = formatHHMM(instants[name], LONDON_TIMEZONE);
+            const prevIsha = yesterday ? adjust(buildDayInstants(yesterday, LONDON_TIMEZONE, addDays(noon, -1))).Isha : null;
+            const nextFajr = tomorrow ? adjust(buildDayInstants(tomorrow, LONDON_TIMEZONE, addDays(noon, 1))).Fajr : null;
+            return {
+                date: ymd,
+                timings,
+                instants,
+                timezone: LONDON_TIMEZONE,
+                previousIshaAt: prevIsha,
+                nextFajrAt: nextFajr,
+                methodKey: 'LONDON_UNIFIED',
+                methodLabel: 'London Unified Prayer Timetable',
+                school: settings.school,
+                source: 'london',
+                settings,
+                hijri: getHijriDate(noon, LONDON_TIMEZONE),
+            };
         }
+        // fall through to on-device calculation
+    }
+
+    const timezone = getDeviceTimeZone();
+    const result = calculateDayWithNeighbours({
+        latitude,
+        longitude,
+        date,
+        timezone,
+        methodKey: settings.methodKey,
+        school: settings.school,
+        highLatitudeRule: settings.highLatitudeRule,
+        adjustments: settings.adjustments,
+    });
+
+    return {
+        ...result,
+        timezone,
+        methodLabel: METHODS[result.methodKey].label,
+        school: settings.school,
+        source: 'calculated',
+        settings,
+    };
+};
+
+/**
+ * Status (current / next prayer) for a prayer-data object as stored in state
+ * or cache: { timings, timezone, instants?, nextFajrAt?, previousIshaAt? }.
+ *
+ * Exact instants are only trusted for the location's current day; stale data
+ * (e.g. app left open past midnight) is re-anchored from HH:MM to today.
+ */
+const getStatusForData = (prayerData, now = new Date(), { includeSunrise = false } = {}) => {
+    if (!prayerData?.timings) return { current: null, next: null };
+    const timezone = prayerData.timezone || getDeviceTimeZone();
+    const instants = reviveInstants(prayerData.instants);
+    const fresh = instants?.Dhuhr && ymdInZone(instants.Dhuhr, timezone) === ymdInZone(now, timezone);
+    return getPrayerStatus({
+        timings: prayerData.timings,
+        timezone,
+        instants: fresh ? instants : getDayInstants(prayerData, now),
+        nextFajrAt: fresh ? prayerData.nextFajrAt : null,
+        previousIshaAt: fresh ? prayerData.previousIshaAt : null,
+        now,
+        includeSunrise,
+    });
+};
+
+/**
+ * Absolute Dates for each prayer of `prayerData`'s day (handles Isha after midnight).
+ * Stale data (from another day) is moved onto today by whole days in absolute
+ * time, which stays correct across a DST change.
+ */
+const getDayInstants = (prayerData, now = new Date()) => {
+    if (!prayerData?.timings) return {};
+    const timezone = prayerData.timezone || getDeviceTimeZone();
+    const instants = reviveInstants(prayerData.instants);
+    if (instants?.Dhuhr) {
+        if (ymdInZone(instants.Dhuhr, timezone) === ymdInZone(now, timezone)) return instants;
+        return projectInstantsToDay(instants, timezone, now);
+    }
+    return buildDayInstants(prayerData.timings, timezone, now);
+};
+
+/**
+ * Next upcoming prayer — timezone aware, Isha-after-midnight safe.
+ * Kept for backward compatibility (includes Sunrise like the previous version).
+ */
+const calculateNextPrayer = (timings, timezone = 'UTC', baseDate = new Date(), extras = {}) => {
+    const status = getPrayerStatus({ timings, timezone, now: baseDate, includeSunrise: true, ...extras });
+    if (!status.next) return { name: 'Fajr', time: timings?.Fajr || '' };
+    return {
+        name: PRAYER_DISPLAY_NAMES[status.next.name] || status.next.name,
+        time: formatHHMM(status.next.at, timezone),
+        at: status.next.at,
+    };
+};
+
+/**
+ * Full prayer data for display (same shape as before, plus exact instants
+ * and method information).
+ */
+const getCompletePrayerData = async (latitude, longitude, date = new Date(), school) => {
+    try {
+        const day = await getPrayerTimesForDate(latitude, longitude, date, { school });
+        const { timezone, timings, instants, settings } = day;
+
+        const [y, m, d] = day.date.split('-').map(Number);
+        const gregorianDate = `${d} ${GREGORIAN_MONTHS[m - 1]} ${y}`;
+        const hijriDate = formatHijriDate(day.hijri);
 
         const now = new Date();
+        const isToday = ymdInZone(now, timezone) === day.date;
+        const next = calculateNextPrayer(timings, timezone, now, isToday
+            ? { instants, nextFajrAt: day.nextFajrAt, previousIshaAt: day.previousIshaAt }
+            : {});
 
-        if (ishaDate < maghribDate) {
-            // Isha is past midnight, so extend it to tomorrow
-            ishaDate = new Date(ishaDate.getTime() + 24 * 60 * 60 * 1000);
+        const result = {
+            city: settings.city,
+            country: settings.country,
+            countryCode: settings.countryCode,
+            hijriDate,
+            gregorianDate,
+            date: day.date,
+            timings,
+            instants: toIsoMap(instants),
+            nextFajrAt: day.nextFajrAt ? new Date(day.nextFajrAt).toISOString() : null,
+            previousIshaAt: day.previousIshaAt ? new Date(day.previousIshaAt).toISOString() : null,
+            nextPrayer: next.name,
+            nextPrayerTime: formatTo12Hour(next.time),
+            maghribTime: timings.Maghrib,
+            timezone,
+            isLondonApi: day.source === 'london',
+            source: day.source,
+            method: {
+                key: day.methodKey,
+                label: day.methodLabel,
+                isAuto: settings.isAutoMethod,
+            },
+            school: settings.school,
+            highLatitudeRule: settings.highLatitudeRule,
+        };
+
+        if (isToday) {
+            await StorageService.savePrayerTimes(result, latitude, longitude);
+            await StorageService.saveFullTimings(timings, day.date, timezone, {
+                instants: result.instants,
+                nextFajrAt: result.nextFajrAt,
+                previousIshaAt: result.previousIshaAt,
+                methodKey: day.methodKey,
+            });
         }
 
-        const isBetween = now >= maghribDate && now < ishaDate;
+        console.log('PrayerTimeService:', day.date, timezone, day.methodKey, settings.school === 1 ? 'Hanafi' : 'Standard', timings);
+        return result;
+    } catch (error) {
+        console.error('PrayerTimeService: Error getting complete prayer data:', error);
+        return null;
+    }
+};
 
-        console.log('Evening period check (Maghrib to Isha):', {
-            city: prayerData.city,
-            timezone,
-            maghribTime: prayerData.maghribTime,
-            ishaTime: prayerData.timings.Isha,
-            currentTimeISO: now.toISOString(),
-            currentTimeDevice: now.toLocaleString(),
-            maghribDateISO: maghribDate.toISOString(),
-            ishaDateISO: ishaDate.toISOString(),
-            maghribDateDevice: maghribDate.toLocaleString(),
-            ishaDateDevice: ishaDate.toLocaleString(),
-            nowMs: now.getTime(),
-            maghribMs: maghribDate.getTime(),
-            ishaMs: ishaDate.getTime(),
-            isBetweenMaghribAndIsha: isBetween,
-            comparison: `${maghribDate.getTime()} <= ${now.getTime()} < ${ishaDate.getTime()} = ${isBetween}`
-        });
+// ─── Maghrib / theme helpers ─────────────────────────────────
 
-        return isBetween;
+const getMaghribTime = async (latitude, longitude) => {
+    try {
+        const cachedData = await StorageService.getPrayerTimes(latitude, longitude);
+        if (cachedData?.maghribTime) return cachedData.maghribTime;
+        if (cachedData?.maghrib) return cachedData.maghrib;
+        const prayerData = await getCompletePrayerData(latitude, longitude);
+        return prayerData?.maghribTime || null;
+    } catch (error) {
+        console.error('PrayerTimeService: Error getting Maghrib time:', error);
+        return null;
+    }
+};
+
+const getMaghribTimeAsDate = async (latitude, longitude) => {
+    try {
+        const prayerData = await getCompletePrayerData(latitude, longitude);
+        if (!prayerData) return null;
+        return getDayInstants(prayerData).Maghrib || null;
+    } catch (error) {
+        console.error('PrayerTimeService: Error getting Maghrib time as date:', error);
+        return null;
+    }
+};
+
+const isAfterMaghrib = async (latitude, longitude) => {
+    try {
+        const prayerData = await getCompletePrayerData(latitude, longitude);
+        if (!prayerData) return null;
+        const maghrib = getDayInstants(prayerData).Maghrib;
+        if (!maghrib) return null;
+        return new Date() >= maghrib;
+    } catch (error) {
+        console.error('PrayerTimeService: Error checking if after Maghrib:', error);
+        return null;
+    }
+};
+
+/** True between Maghrib and Isha (used for the evening theme). */
+const isBetweenMaghribAndIsha = async (latitude, longitude) => {
+    try {
+        const prayerData = await getCompletePrayerData(latitude, longitude);
+        if (!prayerData) return null;
+        const { Maghrib, Isha } = getDayInstants(prayerData);
+        if (!Maghrib || !Isha) return null;
+        const now = new Date();
+        return now >= Maghrib && now < Isha;
     } catch (error) {
         console.error('PrayerTimeService: Error checking if between Maghrib and Isha:', error);
         return null;
     }
 };
 
-const PrayerTimeService = {
+const refreshPrayerTimes = async (latitude, longitude) => {
+    try {
+        return await getCompletePrayerData(latitude, longitude);
+    } catch (error) {
+        console.error('PrayerTimeService: Error refreshing prayer times:', error);
+        return null;
+    }
+};
 
-    fetchLondonPrayerTimes: async (school = DEFAULT_SCHOOL, date = new Date()) => {
-        try {
-            // Get the requested date in London timezone
-            const londonDate = date.toLocaleDateString('en-GB', {
-                timeZone: 'Europe/London',
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit'
-            });
+// ─── settings sync with the user's account ───────────────────
 
-            // Convert DD/MM/YYYY to YYYY-MM-DD
-            const [day, month, year] = londonDate.split('/');
-            const formattedDate = `${year}-${month}-${day}`;
+const settingsListeners = new Set();
 
-            const apiUrl = `${LONDON_API}&date=${formattedDate}`;
+/** Subscribe to prayer-setting changes (local edits or restored from account). */
+const onSettingsChanged = (listener) => {
+    settingsListeners.add(listener);
+    return () => settingsListeners.delete(listener);
+};
 
-            console.log('[LONDON API] Fetching London prayer times for:', formattedDate, 'School:', school === 1 ? 'Hanafi' : 'Shafi');
-            const response = await fetch(apiUrl);
+const emitSettingsChanged = () => {
+    for (const listener of settingsListeners) {
+        try { listener(); } catch (e) { /* ignore listener errors */ }
+    }
+};
 
-            if (!response.ok) {
-                throw new Error(`London API error: ${response.status}`);
-            }
+const getCurrentUid = () => {
+    try {
+        return require('@react-native-firebase/auth').default().currentUser?.uid || null;
+    } catch (e) {
+        return null;
+    }
+};
 
-            const data = await response.json();
-            console.log('[LONDON API] Raw Response:', JSON.stringify(data, null, 2));
+const isDefaultPrefs = (prefs) =>
+    (prefs.school !== 0 && prefs.school !== 1) &&
+    (!prefs.method || prefs.method === 'auto') &&
+    (!prefs.highLatitudeRule || prefs.highLatitudeRule === 'auto') &&
+    Object.values(prefs.adjustments || {}).every((v) => !Number(v));
 
-            // London API format (CORRECTED):
-            // - asr: Shafi Asr time
-            // - asr_2: Hanafi Asr time
-            // school: 0 = Shafi, 1 = Hanafi
-            const asrTime = school === 1 ? data.asr_2 : data.asr;
+/** Validate settings read from Firestore; returns null if unusable. */
+const sanitizeRemotePrefs = (remote) => {
+    if (!remote || typeof remote !== 'object' || !Number.isFinite(remote.updatedAt)) return null;
+    const adjustments = {};
+    for (const key of Object.values(ADJUSTMENT_KEYS)) {
+        const v = Math.round(Number(remote.adjustments?.[key]) || 0);
+        adjustments[key] = Math.max(-60, Math.min(60, v));
+    }
+    return {
+        school: remote.school === 0 || remote.school === 1 ? remote.school : null,
+        method: isValidMethodKey(remote.method) ? remote.method : 'auto',
+        highLatitudeRule: isValidHighLatitudeRule(remote.highLatitudeRule) ? remote.highLatitudeRule : 'auto',
+        adjustments,
+        updatedAt: remote.updatedAt,
+    };
+};
 
-            // Helper function to correct 12-hour format issues
-            // Some APIs return afternoon/evening times incorrectly formatted
-            // If a time is too early for its prayer type, add 12 hours
-            const correctTimeIfNeeded = (timeStr, prayerName) => {
-                if (!timeStr) return timeStr;
+const pushSettingsToAccount = async (uid, updatedAt) => {
+    const prefs = await StorageService.getPrayerCalculationPrefs();
+    const FirebaseService = require('./FirebaseService').default;
+    const saved = await FirebaseService.savePrayerCalculationSettings({ ...prefs, updatedAt });
+    await StorageService.savePrayerSettingsStamp({ updatedAt, uid, synced: !!saved });
+    return saved;
+};
 
-                const [hours, minutes] = timeStr.split(':').map(Number);
+/**
+ * Reconcile local prayer calculation settings with the user's account.
+ * The most recent change wins; a fresh install / new phone restores the
+ * account's settings. Pass the onboarding-info document if already loaded
+ * (avoids an extra read).
+ *
+ * @returns {Promise<{ changed: boolean }>} changed = local settings were replaced
+ */
+const syncSettingsFromAccount = async (onboardingInfo) => {
+    try {
+        const uid = getCurrentUid();
+        if (!uid) return { changed: false };
 
-                // Prayers that should naturally be afternoon/evening
-                // If they appear as early morning times, add 12 hours
-                const shouldBeAfternoon = {
-                    'Dhuhr': { minExpected: 11, maxExpected: 15 },
-                    'Asr': { minExpected: 13, maxExpected: 18 },
-                    'Maghrib': { minExpected: 15, maxExpected: 21 },
-                    'Isha': { minExpected: 18, maxExpected: 23 }
-                };
-
-                const expectedRange = shouldBeAfternoon[prayerName];
-                if (expectedRange && hours < expectedRange.minExpected) {
-                    const correctedHours = hours + 12;
-                    const correctedStr = `${correctedHours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
-                    console.log(`[LONDON API] Corrected ${prayerName}: ${timeStr} → ${correctedStr} (added 12 hours)`);
-                    return correctedStr;
-                }
-
-                return timeStr;
-            };
-
-            // Convert London API response to our standard format
-            const standardTimings = {
-                Fajr: data.fajr,
-                Sunrise: data.sunrise,
-                Dhuhr: correctTimeIfNeeded(data.dhuhr, 'Dhuhr'),
-                Asr: correctTimeIfNeeded(asrTime, 'Asr'),
-                Maghrib: correctTimeIfNeeded(data.magrib, 'Maghrib'),
-                Isha: correctTimeIfNeeded(data.isha, 'Isha'),
-            };
-
-            // Validate prayer times are reasonable (catch API corruption)
-            const validateTime = (timeStr, prayerName) => {
-                if (!timeStr) return false;
-                const [hours] = timeStr.split(':').map(Number);
-                // Reasonable bounds for London: Maghrib 15-21, Isha 18-23, Fajr 04-07, Dhuhr 11-14, Asr 13-18
-                const bounds = {
-                    Maghrib: { min: 15, max: 22 },
-                    Isha: { min: 18, max: 24 },
-                    Fajr: { min: 1, max: 7 },
-                    Dhuhr: { min: 11, max: 14 },
-                    Asr: { min: 13, max: 19 },
-                    Sunrise: { min: 3, max: 9 }
-                };
-                const bound = bounds[prayerName];
-                if (bound && (hours < bound.min || hours > bound.max)) {
-                    console.warn(`[LONDON API] WARNING: ${prayerName} time ${timeStr} is outside expected range [${bound.min}:00-${bound.max}:59]`);
-                    return false;
-                }
-                return true;
-            };
-
-            // Check all times
-            let allValid = true;
-            ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'].forEach(prayer => {
-                if (!validateTime(standardTimings[prayer], prayer)) {
-                    allValid = false;
-                }
-            });
-
-            if (!allValid) {
-                console.error('[LONDON API] ERROR: Invalid prayer times received after correction. Returning null to trigger fallback.');
-                return null;
-            }
-
-            console.log('[LONDON API] SUCCESS: All prayer times validated');
-
-            // Parse the date string to create hijri/gregorian format
-            const dateObj = new Date(data.date);
-            const months = ['January', 'February', 'March', 'April', 'May', 'June',
-                'July', 'August', 'September', 'October', 'November', 'December'];
-
-            return {
-                timings: standardTimings,
-                date: {
-                    gregorian: {
-                        day: dateObj.getDate().toString(),
-                        month: {
-                            en: months[dateObj.getMonth()]
-                        },
-                        year: dateObj.getFullYear().toString()
-                    },
-                    // London API doesn't provide Hijri date, will need fallback
-                    hijri: null
-                },
-                meta: {
-                    timezone: 'Europe/London',
-                    method: {
-                        name: 'London Unified Prayer Timetable'
-                    }
-                }
-            };
-        } catch (error) {
-            console.error('PrayerTimeService: Error fetching London prayer times:', error);
-            return null;
-        }
-    },
-
-
-    fetchAladhanPrayerTimes: async (latitude, longitude, date = new Date(), school = DEFAULT_SCHOOL) => {
-        try {
-            const day = date.getDate().toString().padStart(2, '0');
-            const month = (date.getMonth() + 1).toString().padStart(2, '0');
-            const year = date.getFullYear();
-            const dateStr = `${day}-${month}-${year}`;
-
-            const url =
-                `${ALADHAN_API_BASE}/timings/${dateStr}?latitude=${latitude}` +
-                `&longitude=${longitude}` +
-                `&method=${DEFAULT_METHOD}` +
-                `&school=${school}`;
-
-            console.log('Fetching Aladhan prayer times for:', { dateStr, latitude, longitude, school: school === 1 ? 'Hanafi' : 'Shafi' });
-
-            const response = await fetch(url);
-
-            if (!response.ok) {
-                throw new Error(`Aladhan API error: ${response.status}`);
-            }
-
-            const data = await response.json();
-            return data.data;
-        } catch (error) {
-            console.error('PrayerTimeService: Error fetching Aladhan prayer times:', error);
-            return null;
-        }
-    },
-
-    /**
-     * Fetch prayer times - automatically selects London or Aladhan API
-     * London API is tried first for London (with validation)
-     * Falls back to Aladhan if London API fails or returns invalid data
-     */
-    fetchPrayerTimes: async (latitude, longitude, date = new Date(), school = DEFAULT_SCHOOL) => {
-        if (isInLondon(latitude, longitude)) {
-            console.log('[PRAYER TIMES] Using London Prayer Times API');
-            const londonData = await PrayerTimeService.fetchLondonPrayerTimes(school, date);
-            if (londonData) {
-                console.log('[PRAYER TIMES] London API successful - using it');
-                return londonData;
-            }
-            console.warn('[PRAYER TIMES] London API failed or returned invalid data, falling back to Aladhan');
-        }
-        console.log('[PRAYER TIMES] Using Aladhan API');
-        return await PrayerTimeService.fetchAladhanPrayerTimes(latitude, longitude, date, school);
-    },
-
-    getCompletePrayerData: async (latitude, longitude, date = new Date(), school = DEFAULT_SCHOOL) => {
-        try {
-            const apiData = await PrayerTimeService.fetchPrayerTimes(latitude, longitude, date, school);
-
-            if (!apiData) return null;
-
-            const { timings, date: apiDateResponse, meta } = apiData;
-
-            let city = 'Unknown';
-            let country = '';
-
+        let info = onboardingInfo;
+        if (info === undefined) {
             try {
-                const Location = require('expo-location');
-
-                const geocode = await Location.reverseGeocodeAsync({
-                    latitude,
-                    longitude
-                });
-
-                if (geocode && geocode.length > 0) {
-                    const location = geocode[0];
-
-                    city = location.city || location.subregion || location.region || 'Unknown';
-                    country = location.country || '';
-                }
-            } catch (geoError) {
-                console.warn('Reverse geocoding failed, using timezone fallback');
-
-                if (meta?.timezone) {
-                    const timezoneParts = meta.timezone.split('/');
-                    city = timezoneParts[timezoneParts.length - 1].replace(/_/g, ' ');
-
-                    if (timezoneParts.length > 1) {
-                        country = timezoneParts[0];
-                    }
-                }
-            }
-
-            // If London API (no Hijri date), fetch it from Aladhan
-            let hijriDate = '';
-            let gregorianDate = '';
-
-            if (apiDateResponse?.hijri) {
-                hijriDate = `${apiDateResponse.hijri.day} ${apiDateResponse.hijri.month.en} ${apiDateResponse.hijri.year}`;
-            } else if (isInLondon(latitude, longitude)) {
-                // Fallback: Get Hijri date from Aladhan for London users
-                try {
-                    const aladhanData = await PrayerTimeService.fetchAladhanPrayerTimes(latitude, longitude, date, school);
-                    if (aladhanData?.date?.hijri) {
-                        hijriDate = `${aladhanData.date.hijri.day} ${aladhanData.date.hijri.month.en} ${aladhanData.date.hijri.year}`;
-                    }
-                } catch (hijriError) {
-                    console.warn('Could not fetch Hijri date:', hijriError);
-                }
-            }
-
-            if (apiDateResponse?.gregorian) {
-                gregorianDate = `${apiDateResponse.gregorian.day} ${apiDateResponse.gregorian.month.en} ${apiDateResponse.gregorian.year}`;
-            }
-
-            const cleanTimings = {};
-            for (const [key, value] of Object.entries(timings)) {
-                cleanTimings[key] = value.split(' ')[0];
-            }
-
-            // Get timezone FIRST - use API's timezone or estimate from coordinates
-            let timezone = meta?.timezone;
-            if (!timezone) {
-                timezone = estimateTimezoneFromCoordinates(latitude, longitude);
-                console.log('PrayerTimeService: Estimated timezone for', `${latitude},${longitude}:`, timezone);
-            }
-
-            // ─── Apply user's custom prayer adjustments ───
-            const adjustments = await StorageService.getPrayerAdjustments();
-            const adjustmentMap = {
-                Fajr: adjustments.fajr || 0,
-                Sunrise: adjustments.sunrise || 0,
-                Dhuhr: adjustments.dhuhr || 0,
-                Asr: adjustments.asr || 0,
-                Maghrib: adjustments.maghrib || 0,
-                Isha: adjustments.isha || 0,
-            };
-
-            const hasAdjustments = Object.values(adjustmentMap).some(v => v !== 0);
-            if (hasAdjustments) {
-                console.log('PrayerTimeService: Applying custom prayer adjustments:', adjustmentMap);
-                for (const [prayer, offset] of Object.entries(adjustmentMap)) {
-                    if (offset !== 0 && cleanTimings[prayer]) {
-                        const [h, m] = cleanTimings[prayer].split(':').map(Number);
-                        const totalMinutes = h * 60 + m + offset;
-                        const newH = Math.floor(totalMinutes / 60) % 24;
-                        const newM = totalMinutes % 60;
-                        cleanTimings[prayer] = `${newH.toString().padStart(2, '0')}:${newM.toString().padStart(2, '0')}`;
-                        console.log(`  ${prayer}: adjusted by ${offset > 0 ? '+' : ''}${offset}min → ${cleanTimings[prayer]}`);
-                    }
-                }
-            }
-
-            // Calculate next prayer with timezone awareness
-            const nextPrayer = PrayerTimeService.calculateNextPrayer(
-                cleanTimings,
-                timezone,
-                new Date()
-            );
-
-            const result = {
-                city,
-                country,
-                hijriDate,
-                gregorianDate,
-                timings: cleanTimings,
-                nextPrayer: nextPrayer.name,
-                nextPrayerTime: formatTo12Hour(nextPrayer.time),
-                maghribTime: cleanTimings.Maghrib,
-                timezone: timezone || 'UTC',
-                isLondonApi: isInLondon(latitude, longitude),
-            };
-
-            console.log('PrayerTimeService: Prayer data complete:', {
-                city,
-                timezone: result.timezone,
-                maghribTime: result.maghribTime,
-                isLondonApi: result.isLondonApi,
-                school: school === 1 ? 'Hanafi' : 'Shafi'
-            });
-
-            const isToday = new Date(date).setHours(0, 0, 0, 0) === new Date().setHours(0, 0, 0, 0);
-            if (isToday) {
-                await StorageService.savePrayerTimes(result, latitude, longitude);
-                // Use timezone-aware date for full timings cache
-                let todayDate;
-                try {
-                    const parts = new Intl.DateTimeFormat('en-US', {
-                        timeZone: timezone || undefined,
-                        year: 'numeric',
-                        month: '2-digit',
-                        day: '2-digit',
-                    }).formatToParts(new Date());
-                    const y = parts.find(p => p.type === 'year').value;
-                    const m = parts.find(p => p.type === 'month').value;
-                    const d = parts.find(p => p.type === 'day').value;
-                    todayDate = `${y}-${m}-${d}`;
-                } catch (e) {
-                    const now = new Date();
-                    todayDate = `${now.getFullYear()}-${(now.getMonth()+1).toString().padStart(2,'0')}-${now.getDate().toString().padStart(2,'0')}`;
-                }
-                await StorageService.saveFullTimings(cleanTimings, todayDate, timezone);
-            }
-
-            return result;
-        } catch (error) {
-            console.error('PrayerTimeService: Error getting complete prayer data:', error);
-            return null;
-        }
-    },
-
-    /**
-     * Calculate next upcoming prayer - timezone aware version
-     * Gets current time in prayer location's timezone for accurate comparison
-     */
-    calculateNextPrayer: (timings, timezone = 'UTC', baseDate = new Date()) => {
-        // Get current time in the prayer location's timezone
-        const formatter = new Intl.DateTimeFormat('en-US', {
-            timeZone: timezone,
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: false,
-        });
-
-        const parts = formatter.formatToParts(baseDate);
-        const tzHours = parseInt(parts.find(p => p.type === 'hour').value, 10);
-        const tzMinutes = parseInt(parts.find(p => p.type === 'minute').value, 10);
-
-        const nowInLocationTz = parseTimeToDateWithTimezone(
-            `${tzHours.toString().padStart(2, '0')}:${tzMinutes.toString().padStart(2, '0')}`,
-            timezone,
-            baseDate
-        );
-
-        console.log('calculateNextPrayer - Current time in location timezone:', {
-            timezone,
-            currentTime: `${tzHours}:${tzMinutes}`,
-            baseDate: baseDate.toISOString(),
-        });
-
-        for (const prayerName of PRAYER_ORDER) {
-            const prayerTime = timings[prayerName];
-            if (!prayerTime) continue;
-
-            const prayerDateInLocationTz = parseTimeToDateWithTimezone(prayerTime, timezone, baseDate);
-
-            console.log(`Prayer comparison - ${prayerName}: ${prayerTime} (location tz ${timezone}) vs current ${tzHours}:${tzMinutes}`);
-
-            if (prayerDateInLocationTz > nowInLocationTz) {
-                console.log(`Next prayer is ${prayerName} at ${prayerTime}`);
-                return {
-                    name: PRAYER_DISPLAY_NAMES[prayerName],
-                    time: prayerTime,
-                };
+                info = await require('./FirebaseService').default.getOnboardingInfo();
+            } catch (e) {
+                return { changed: false };
             }
         }
+        const remote = sanitizeRemotePrefs(info?.prayerCalculation);
+        const stamp = await StorageService.getPrayerSettingsStamp();
+        const localAt = stamp?.uid === uid ? (stamp.updatedAt || 0) : 0;
 
-        // If all prayers passed, next is tomorrow's Fajr
-        console.log('All prayers passed, next is tomorrow\'s Fajr');
-        return {
-            name: 'Fajr',
-            time: timings.Fajr || '',
-        };
-    },
-
-    getMaghribTime: async (latitude, longitude) => {
-        try {
-            const cachedData = await StorageService.getPrayerTimes(latitude, longitude);
-
-            if (cachedData?.maghribTime) {
-                return cachedData.maghribTime;
-            }
-
-            const prayerData = await PrayerTimeService.getCompletePrayerData(latitude, longitude);
-            return prayerData?.maghribTime || null;
-        } catch (error) {
-            console.error('PrayerTimeService: Error getting Maghrib time:', error);
-            return null;
+        if (remote && remote.updatedAt > localAt) {
+            await StorageService.setPrayerCalculationPrefs(remote);
+            await StorageService.savePrayerSettingsStamp({ updatedAt: remote.updatedAt, uid, synced: true });
+            londonMemo.clear();
+            await StorageService.invalidatePrayerCache();
+            emitSettingsChanged();
+            console.log('PrayerTimeService: restored prayer settings from account');
+            return { changed: true };
         }
-    },
 
-    /**
-     * Get Maghrib time as Date with timezone awareness
-     * Handles timezone conversion for accurate comparisons
-     */
-    getMaghribTimeAsDate: async (latitude, longitude) => {
-        try {
-            const prayerData = await PrayerTimeService.getCompletePrayerData(latitude, longitude);
-            if (!prayerData?.maghribTime) return null;
-
-            const timezone = prayerData.timezone || 'UTC';
-
-            console.log('Getting Maghrib time for', prayerData.city, 'Timezone:', timezone);
-
-            // Use timezone-aware parsing if timezone is available
-            if (timezone && timezone !== 'UTC') {
-                return parseTimeToDateWithTimezone(prayerData.maghribTime, timezone);
-            } else {
-                return parseTimeToDate(prayerData.maghribTime);
-            }
-        } catch (error) {
-            console.error('PrayerTimeService: Error getting Maghrib time as date:', error);
-            return null;
+        const needsPush = !remote || localAt > remote.updatedAt || (stamp?.uid === uid && stamp.synced === false);
+        if (needsPush) {
+            const prefs = await StorageService.getPrayerCalculationPrefs();
+            // Nothing worth saving if the user never changed anything on this device
+            if (!stamp && isDefaultPrefs(prefs)) return { changed: false };
+            await pushSettingsToAccount(uid, localAt || Date.now());
         }
-    },
+        return { changed: false };
+    } catch (e) {
+        console.warn('PrayerTimeService: settings sync failed:', e?.message);
+        return { changed: false };
+    }
+};
 
-    isAfterMaghrib: async (latitude, longitude) => {
-        try {
-            console.log('isAfterMaghrib called with coords:', { latitude, longitude });
+/**
+ * Call after any setting that changes prayer times (method, school,
+ * high-latitude rule, adjustments): saves it to the account, clears caches,
+ * reschedules notifications and notifies listeners (e.g. the Home screen).
+ */
+const applySettingsChange = async () => {
+    londonMemo.clear();
+    londonUnavailableUntil = 0;
+    await StorageService.invalidatePrayerCache();
 
-            const prayerData = await PrayerTimeService.getCompletePrayerData(latitude, longitude);
-            if (!prayerData?.maghribTime) {
-                console.warn('No Maghrib time available');
-                return null;
-            }
+    const uid = getCurrentUid();
+    const updatedAt = Date.now();
+    await StorageService.savePrayerSettingsStamp({ updatedAt, uid, synced: false });
+    if (uid) {
+        await pushSettingsToAccount(uid, updatedAt).catch(() => false); // retried on next sync if offline
+    }
 
-            const timezone = prayerData.timezone || 'UTC';
-            console.log('isAfterMaghrib - Using timezone:', timezone, 'for city:', prayerData.city);
+    emitSettingsChanged();
+    try {
+        const NotificationService = require('./NotificationService').default;
+        await NotificationService.resyncPrayerNotifications();
+    } catch (e) {
+        console.warn('PrayerTimeService: could not reschedule notifications after settings change:', e?.message);
+    }
+};
 
-            const maghribDate = timezone && timezone !== 'UTC'
-                ? parseTimeToDateWithTimezone(prayerData.maghribTime, timezone)
-                : parseTimeToDate(prayerData.maghribTime);
+/** @deprecated network APIs are no longer used; kept so old imports don't break. */
+const fetchPrayerTimes = async (latitude, longitude, date = new Date(), school) => {
+    const day = await getPrayerTimesForDate(latitude, longitude, date, { school });
+    return { timings: day.timings, meta: { timezone: day.timezone, method: { name: day.methodLabel } } };
+};
 
-            if (!maghribDate) {
-                console.warn('Failed to parse Maghrib date');
-                return null;
-            }
-
-            const now = new Date();
-            const isAfter = now >= maghribDate;
-
-            console.log('Maghrib check FINAL:', {
-                city: prayerData.city,
-                timezone,
-                maghribTime: prayerData.maghribTime,
-                currentTimeISO: now.toISOString(),
-                currentTimeDevice: now.toLocaleString(),
-                maghribDateISO: maghribDate.toISOString(),
-                maghribDateDevice: maghribDate.toLocaleString(),
-                nowMs: now.getTime(),
-                maghribMs: maghribDate.getTime(),
-                isAfterMaghrib: isAfter,
-                comparison: `${now.getTime()} >= ${maghribDate.getTime()} = ${isAfter}`
-            });
-
-            return isAfter;
-        } catch (error) {
-            console.error('PrayerTimeService: Error checking if after Maghrib:', error);
-            return null;
-        }
-    },
-
-    refreshPrayerTimes: async (latitude, longitude) => {
-        try {
-            return await PrayerTimeService.getCompletePrayerData(latitude, longitude);
-        } catch (error) {
-            console.error('PrayerTimeService: Error refreshing prayer times:', error);
-            return null;
-        }
-    },
-
+const PrayerTimeService = {
+    // data
+    getCompletePrayerData,
+    getPrayerTimesForDate,
+    refreshPrayerTimes,
+    fetchPrayerTimes,
+    // settings
+    getCalculationSettings,
+    applySettingsChange,
+    syncSettingsFromAccount,
+    onSettingsChanged,
+    listMethods,
+    HIGH_LATITUDE_RULES,
+    // status helpers
+    calculateNextPrayer,
+    getStatusForData,
+    getDayInstants,
+    getMaghribTime,
+    getMaghribTimeAsDate,
+    isAfterMaghrib,
+    isBetweenMaghribAndIsha,
+    // time helpers
     isInLondon,
     parseTimeToDate,
     parseTimeToDateWithTimezone,
     estimateTimezoneFromCoordinates,
-    isBetweenMaghribAndIsha,
     formatTo12Hour,
+    formatHHMM,
+    getZonedParts,
+    getDeviceTimeZone,
     PRAYER_ORDER,
     PRAYER_DISPLAY_NAMES,
 };

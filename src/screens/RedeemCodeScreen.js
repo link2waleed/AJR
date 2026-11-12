@@ -12,22 +12,34 @@ import { Ionicons } from '@expo/vector-icons';
 import Purchases from 'react-native-purchases';
 import { colors, typography, spacing, borderRadius } from '../theme';
 import { useSubscription } from '../context/SubscriptionContext';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
-const RedeemCodeScreen = ({ navigation }) => {
-    const { isProUser, refreshStatus } = useSubscription();
+const RedeemCodeScreen = ({ navigation, route }) => {
+    const { isProUser, refreshStatus, restorePurchases } = useSubscription();
     const [redeeming, setRedeeming] = useState(false);
     const [redeemed, setRedeemed] = useState(false);
+    const fromSettings = route?.params?.fromSettings;
 
     // Listen for subscription changes after redemption
     useEffect(() => {
         if (redeemed && isProUser) {
             Alert.alert(
                 '🎉 Code Redeemed!',
-                'Your AJR+ subscription is now active. JazakAllahu Khairan!',
-                [{ text: 'OK', onPress: () => navigation.goBack() }]
+                'Your AJR Premium subscription is now active. JazakAllahu Khairan!',
+                [{ 
+                    text: 'OK', 
+                    onPress: () => {
+                        if (fromSettings) {
+                            navigation.goBack();
+                        } else {
+                            // During onboarding, replace the stack or navigate forward
+                            navigation.replace('FinalSetup');
+                        }
+                    } 
+                }]
             );
         }
-    }, [isProUser, redeemed]);
+    }, [isProUser, redeemed, fromSettings, navigation]);
 
     const handleRedeemCode = async () => {
         if (Platform.OS !== 'ios') {
@@ -51,7 +63,8 @@ const RedeemCodeScreen = ({ navigation }) => {
             // Give Apple a moment to process, then refresh status
             setTimeout(async () => {
                 try {
-                    await refreshStatus();
+                    // Force sync the native Apple receipt to RevenueCat
+                    await restorePurchases();
                 } catch (e) {
                     // Non-critical — the listener will catch it
                 }
@@ -89,9 +102,9 @@ const RedeemCodeScreen = ({ navigation }) => {
                     <Ionicons name="gift-outline" size={48} color={colors.primary.sage} />
                 </View>
 
-                <Text style={styles.title}>Got a Special Code?</Text>
+                <Text style={styles.title}>Have an Offer Code?</Text>
                 <Text style={styles.subtitle}>
-                    Redeem your offer code to unlock AJR+ premium features. Tap the button below to open Apple's redemption sheet.
+                    Redeem your offer code to activate your AJR+ subscription. Tap the button below to redeem it through Apple.
                 </Text>
 
                 {/* Steps */}
@@ -112,7 +125,7 @@ const RedeemCodeScreen = ({ navigation }) => {
                         <View style={styles.stepNumber}>
                             <Text style={styles.stepNumberText}>3</Text>
                         </View>
-                        <Text style={styles.stepText}>Confirm to activate your AJR+ subscription</Text>
+                        <Text style={styles.stepText}>Confirm to activate your Subscription</Text>
                     </View>
                 </View>
 
@@ -156,8 +169,8 @@ const styles = StyleSheet.create({
         backgroundColor: '#fff',
     },
     backButton: {
-        width: 40,
-        height: 40,
+        width: wpx(40),
+        height: hpx(40),
         justifyContent: 'center',
     },
     headerTitle: {
@@ -172,9 +185,9 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     iconContainer: {
-        width: 88,
-        height: 88,
-        borderRadius: 44,
+        width: wpx(88),
+        height: hpx(88),
+        borderRadius: wpx(44),
         backgroundColor: 'rgba(122, 158, 127, 0.12)',
         justifyContent: 'center',
         alignItems: 'center',
@@ -192,7 +205,7 @@ const styles = StyleSheet.create({
         color: colors.text.dark,
         textAlign: 'center',
         marginBottom: spacing.xl,
-        lineHeight: 22,
+        lineHeight: rfs(22),
         paddingHorizontal: spacing.sm,
     },
     stepsContainer: {
@@ -201,7 +214,7 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.lg,
         padding: spacing.md,
         marginBottom: spacing.xl,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: 'rgba(224,224,224,0.5)',
     },
     stepRow: {
@@ -210,16 +223,16 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.sm,
     },
     stepNumber: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
+        width: wpx(28),
+        height: hpx(28),
+        borderRadius: wpx(14),
         backgroundColor: colors.primary.sage,
         justifyContent: 'center',
         alignItems: 'center',
         marginRight: spacing.md,
     },
     stepNumberText: {
-        fontSize: 14,
+        fontSize: rfs(14),
         fontWeight: typography.fontWeight.bold,
         color: '#FFFFFF',
     },
@@ -227,7 +240,7 @@ const styles = StyleSheet.create({
         flex: 1,
         fontSize: typography.fontSize.md,
         color: colors.text.black,
-        lineHeight: 20,
+        lineHeight: rfs(20),
     },
     redeemButton: {
         flexDirection: 'row',
@@ -248,10 +261,10 @@ const styles = StyleSheet.create({
         fontWeight: typography.fontWeight.semibold,
     },
     infoText: {
-        fontSize: 13,
+        fontSize: rfs(13),
         color: colors.text.grey,
         textAlign: 'center',
-        lineHeight: 18,
+        lineHeight: rfs(18),
         paddingHorizontal: spacing.md,
     },
 });

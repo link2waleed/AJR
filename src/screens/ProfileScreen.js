@@ -19,6 +19,7 @@ import FirebaseService from '../services/FirebaseService';
 import StorageService from '../services/StorageService';
 import { useTheme } from '../context/ThemeContext';
 import { useSubscription } from '../context/SubscriptionContext';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
@@ -149,20 +150,31 @@ const ProfileScreen = ({ navigation }) => {
         return unsubscribe;
     }, [navigation]);
 
-    // Load Prayer School preference on mount
+    // Load the effective Prayer School (user choice or regional default) and
+    // calculation method; refresh when returning from the method screen.
+    const [methodLabel, setMethodLabel] = useState('Automatic');
     useEffect(() => {
-        const loadSchoolPreference = async () => {
+        const loadPrayerSettings = async () => {
             try {
-                const school = await StorageService.getSchoolPreference();
-                setSelectedSchool(school);
-                console.log('🕌 Loaded school preference:', school === 0 ? 'Standard' : 'Hanafi');
+                const location = await StorageService.getLocation();
+                if (location?.latitude && location?.longitude) {
+                    const PrayerTimeService = require('../services/PrayerTimeService').default;
+                    const settings = await PrayerTimeService.getCalculationSettings(location.latitude, location.longitude);
+                    setSelectedSchool(settings.school);
+                    setMethodLabel(settings.isAutoMethod ? `Auto · ${settings.methodLabel}` : settings.methodLabel);
+                } else {
+                    const school = await StorageService.getSchoolPreference();
+                    setSelectedSchool(school ?? 0);
+                }
             } catch (error) {
-                console.error('Error loading school preference:', error);
+                console.error('Error loading prayer settings:', error);
             }
         };
 
-        loadSchoolPreference();
-    }, []);
+        loadPrayerSettings();
+        const unsubscribe = navigation.addListener('focus', loadPrayerSettings);
+        return unsubscribe;
+    }, [navigation]);
 
     // Helper to get automatic weather unit based on country
     const getAutomaticWeatherUnit = (country) => {
@@ -240,6 +252,9 @@ const ProfileScreen = ({ navigation }) => {
                     text: 'Log Out',
                     onPress: async () => {
                         try {
+                            // Stop this phone receiving the account's circle pushes
+                            const NotificationService = require('../services/NotificationService').default;
+                            await NotificationService.unregisterPushToken();
                             await auth().signOut();
                             navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] });
                         } catch (error) {
@@ -256,6 +271,9 @@ const ProfileScreen = ({ navigation }) => {
     const handleSchoolChange = async (school) => {
         setSelectedSchool(school);
         await StorageService.saveSchoolPreference(school);
+        // Clear cached times and reschedule notifications (Asr changes)
+        const PrayerTimeService = require('../services/PrayerTimeService').default;
+        await PrayerTimeService.applySettingsChange();
         console.log('🕌 School preference changed to:', school === 0 ? 'Standard' : 'Hanafi');
     };
 
@@ -372,9 +390,9 @@ const ProfileScreen = ({ navigation }) => {
                         <Ionicons name="diamond-outline" size={22} color="#C4A265" />
                     </View>
                     <View style={styles.ajrPlusContent}>
-                        <Text style={styles.ajrPlusTitle}>AJR+</Text>
+                        <Text style={styles.ajrPlusTitle}>AJR Premium</Text>
                         <Text style={styles.ajrPlusSubtitle}>
-                            {isProUser ? 'Active — Full premium access' : 'Upgrade for premium features'}
+                            {isProUser ? 'Active — Full access to AJR' : 'Subscribe to access AJR'}
                         </Text>
                     </View>
                     <View style={[
@@ -410,6 +428,12 @@ const ProfileScreen = ({ navigation }) => {
                         title="Location Settings"
                         subtitle="For accurate prayer times"
                         onPress={() => navigation.navigate('LocationPermission', { fromSettings: true })}
+                    />
+                    <SettingItem
+                        icon="calculator-outline"
+                        title="Calculation Method"
+                        subtitle={methodLabel}
+                        onPress={() => navigation.navigate('PrayerMethod')}
                     />
                     <SettingItem
                         icon="time-outline"
@@ -655,7 +679,7 @@ const styles = StyleSheet.create({
         marginBottom: spacing.lg,
     },
     headerTitle: {
-        fontSize: isSmallDevice ? 28 : 32,
+        fontSize: rfs(32),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
     },
@@ -663,7 +687,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: 'rgba(255,255,255,0.62)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         borderRadius: borderRadius.xl,
         padding: spacing.sm,
@@ -673,15 +697,15 @@ const styles = StyleSheet.create({
         position: 'relative',
     },
     avatar: {
-        width: 50,
-        height: 50,
-        borderRadius: 35,
+        width: wpx(50),
+        height: hpx(50),
+        borderRadius: wpx(35),
         backgroundColor: colors.primary.sage,
         alignItems: 'center',
         justifyContent: 'center',
     },
     avatarText: {
-        fontSize: 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: '#FFFFFF',
     },
@@ -689,13 +713,13 @@ const styles = StyleSheet.create({
         position: 'absolute',
         bottom: 0,
         right: 0,
-        width: 28,
-        height: 28,
-        borderRadius: 14,
+        width: wpx(28),
+        height: hpx(28),
+        borderRadius: wpx(14),
         backgroundColor: '#FFFFFF',
         alignItems: 'center',
         justifyContent: 'center',
-        borderWidth: 2,
+        borderWidth: wpx(2),
         borderColor: colors.primary.light,
     },
     profileInfo: {
@@ -703,19 +727,19 @@ const styles = StyleSheet.create({
         marginLeft: spacing.sm,
     },
     profileName: {
-        fontSize: isSmallDevice ? 18 : 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
-        marginBottom: 2,
+        marginBottom: hpx(2),
     },
     profileEmail: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         color: colors.text.grey,
-        marginBottom: 4,
-        marginRight:10
+        marginBottom: hpx(4),
+        marginRight:wpx(10)
     },
     memberSince: {
-        fontSize: isSmallDevice ? 11 : 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
         fontStyle: 'italic',
     },
@@ -726,9 +750,9 @@ const styles = StyleSheet.create({
         paddingHorizontal: spacing.sm,
     },
     editProfileText: {
-        fontSize: 11,
+        fontSize: rfs(11),
         color: colors.primary.sage,
-        marginLeft: 4,
+        marginLeft: wpx(4),
         fontWeight: typography.fontWeight.medium,
     },
     statsContainer: {
@@ -738,7 +762,7 @@ const styles = StyleSheet.create({
     statCard: {
         flex: 1,
         backgroundColor: 'rgba(255,255,255,0.62)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         borderRadius: borderRadius.lg,
         padding: spacing.md,
@@ -746,8 +770,8 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     statIconContainer: {
-        width: 44,
-        height: 44,
+        width: wpx(44),
+        height: hpx(44),
         borderRadius: borderRadius.md,
         backgroundColor: 'rgba(122, 158, 127, 0.15)',
         alignItems: 'center',
@@ -755,27 +779,27 @@ const styles = StyleSheet.create({
         marginBottom: spacing.xs,
     },
     statValue: {
-        fontSize: isSmallDevice ? 22 : 26,
+        fontSize: rfs(26),
         fontWeight: typography.fontWeight.bold,
         color: colors.text.black,
     },
     statLabel: {
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     sectionHeader: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.grey,
         marginBottom: spacing.sm,
         marginTop: spacing.md,
         textTransform: 'uppercase',
-        letterSpacing: 0.5,
+        letterSpacing: rfs(0.5),
     },
     settingsSection: {
         backgroundColor: 'rgba(255,255,255,0.62)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         borderRadius: borderRadius.lg,
         overflow: 'hidden',
@@ -785,12 +809,12 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         padding: spacing.md,
-        borderBottomWidth: 1,
+        borderBottomWidth: wpx(1),
         borderBottomColor: 'rgba(0,0,0,0.05)',
     },
     settingIconContainer: {
-        width: 40,
-        height: 40,
+        width: wpx(40),
+        height: hpx(40),
         borderRadius: borderRadius.md,
         backgroundColor: 'rgba(122, 158, 127, 0.15)',
         alignItems: 'center',
@@ -801,33 +825,33 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     settingTitle: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
     settingSubtitle: {
-        fontSize: isSmallDevice ? 11 : 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     logoutPill: {
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: 'rgba(229, 115, 115, 0.1)',
-        paddingVertical: 6,
-        paddingHorizontal: 12,
-        borderRadius: 20,
+        paddingVertical: hpx(6),
+        paddingHorizontal: wpx(12),
+        borderRadius: wpx(20),
         alignSelf: 'flex-start',
-        marginTop: 6,
+        marginTop: hpx(6),
     },
     logoutPillText: {
-        fontSize: 13,
+        fontSize: rfs(13),
         fontWeight: typography.fontWeight.medium,
         color: '#E57373',
-        marginLeft: 4,
+        marginLeft: wpx(4),
     },
     versionText: {
-        fontSize: 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
         textAlign: 'center',
         marginTop: spacing.lg,
@@ -839,7 +863,7 @@ const styles = StyleSheet.create({
         // kept for reference, unused
     },
     dangerSection: {
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: 'rgba(211, 47, 47, 0.15)',
         borderRadius: borderRadius.lg,
         overflow: 'hidden',
@@ -851,8 +875,8 @@ const styles = StyleSheet.create({
         padding: spacing.md,
     },
     dangerIconContainer: {
-        width: 40,
-        height: 40,
+        width: wpx(40),
+        height: hpx(40),
         borderRadius: borderRadius.md,
         backgroundColor: 'rgba(211, 47, 47, 0.1)',
         alignItems: 'center',
@@ -860,14 +884,14 @@ const styles = StyleSheet.create({
         marginRight: spacing.md,
     },
     dangerTitle: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
     dangerSubtitle: {
-        fontSize: isSmallDevice ? 11 : 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     modalOverlay: {
         flex: 1,
@@ -881,29 +905,29 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.xl,
         padding: spacing.xl,
         width: '100%',
-        maxWidth: 340,
+        maxWidth: wpx(340),
         alignItems: 'center',
     },
     deleteModalIconContainer: {
-        width: 64,
-        height: 64,
-        borderRadius: 32,
+        width: wpx(64),
+        height: hpx(64),
+        borderRadius: wpx(32),
         backgroundColor: 'rgba(211, 47, 47, 0.1)',
         alignItems: 'center',
         justifyContent: 'center',
         marginBottom: spacing.md,
     },
     deleteModalTitle: {
-        fontSize: isSmallDevice ? 18 : 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         marginBottom: spacing.sm,
     },
     deleteModalMessage: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         color: colors.text.grey,
         textAlign: 'center',
-        lineHeight: 20,
+        lineHeight: rfs(20),
         marginBottom: spacing.xl,
     },
     deleteModalActions: {
@@ -919,7 +943,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     deleteModalCancelText: {
-        fontSize: isSmallDevice ? 14 : 15,
+        fontSize: rfs(15),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
@@ -934,7 +958,7 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(211, 47, 47, 0.3)',
     },
     deleteModalConfirmText: {
-        fontSize: isSmallDevice ? 14 : 15,
+        fontSize: rfs(15),
         fontWeight: typography.fontWeight.medium,
         color: '#FFFFFF',
     },
@@ -948,7 +972,7 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.md,
     },
     deleteModalLoadingText: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         color: '#D32F2F',
         fontWeight: typography.fontWeight.medium,
     },
@@ -961,9 +985,9 @@ const styles = StyleSheet.create({
         paddingHorizontal: spacing.sm,
         borderRadius: borderRadius.md,
         backgroundColor: 'rgba(122, 158, 127, 0.1)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: colors.primary.darkSage,
-        minWidth: 50,
+        minWidth: wpx(50),
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -988,9 +1012,9 @@ const styles = StyleSheet.create({
         paddingHorizontal: spacing.sm,
         borderRadius: borderRadius.md,
         backgroundColor: 'rgba(122, 158, 127, 0.1)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: colors.primary.sage,
-        minWidth: 50,
+        minWidth: wpx(50),
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -1008,7 +1032,7 @@ const styles = StyleSheet.create({
     },
     legalSection: {
         backgroundColor: 'rgba(255,255,255,0.62)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         borderRadius: borderRadius.lg,
         overflow: 'hidden',
@@ -1019,14 +1043,14 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         padding: spacing.md,
-        borderBottomWidth: 1,
+        borderBottomWidth: wpx(1),
         borderBottomColor: 'rgba(0,0,0,0.05)',
     },
     legalButtonLast: {
         borderBottomWidth: 0,
     },
     legalButtonText: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
@@ -1036,7 +1060,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: 'rgba(196, 162, 101, 0.08)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: 'rgba(196, 162, 101, 0.25)',
         borderRadius: borderRadius.xl,
         padding: spacing.md,
@@ -1044,9 +1068,9 @@ const styles = StyleSheet.create({
         marginTop: spacing.md,
     },
     ajrPlusIconContainer: {
-        width: 42,
-        height: 42,
-        borderRadius: 21,
+        width: wpx(42),
+        height: hpx(42),
+        borderRadius: wpx(21),
         backgroundColor: 'rgba(196, 162, 101, 0.15)',
         justifyContent: 'center',
         alignItems: 'center',
@@ -1056,20 +1080,20 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     ajrPlusTitle: {
-        fontSize: isSmallDevice ? 16 : 18,
+        fontSize: rfs(18),
         fontWeight: typography.fontWeight.bold,
         color: '#9E7E3F',
-        letterSpacing: 0.5,
+        letterSpacing: rfs(0.5),
     },
     ajrPlusSubtitle: {
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     ajrPlusStatusBadge: {
-        paddingVertical: 5,
-        paddingHorizontal: 12,
-        borderRadius: 14,
+        paddingVertical: hpx(5),
+        paddingHorizontal: wpx(12),
+        borderRadius: wpx(14),
     },
     ajrPlusStatusActive: {
         backgroundColor: 'rgba(122, 158, 127, 0.15)',
@@ -1078,7 +1102,7 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(196, 162, 101, 0.15)',
     },
     ajrPlusStatusText: {
-        fontSize: 12,
+        fontSize: rfs(12),
         fontWeight: typography.fontWeight.semibold,
     },
     ajrPlusStatusTextActive: {

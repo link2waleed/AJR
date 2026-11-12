@@ -6,6 +6,7 @@ import HomeGradient from '../../components/HomeGradient';
 import { colors, spacing, borderRadius, typography } from '../../theme';
 import dailyThemes from '../../data/dailyThemes.json';
 import FirebaseService from '../../services/FirebaseService';
+import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
 
 const RECENT_ENTRIES = [
@@ -268,35 +269,35 @@ const styles = StyleSheet.create({
 
     scrollContent: {
         paddingHorizontal: spacing.lg,
-        paddingBottom: 80,
+        paddingBottom: hpx(80),
     },
     entryCard: {
         backgroundColor: 'rgba(255, 255, 255, 0.4)', // Translucent glass effect
-        borderRadius: 24,
-        padding: 20,
-        marginBottom: 24,
-        borderWidth: 1,
+        borderRadius: wpx(24),
+        padding: wpx(20),
+        marginBottom: hpx(24),
+        borderWidth: wpx(1),
         borderColor: 'rgba(255, 255, 255, 0.3)',
     },
     modeToggle: {
         flexDirection: 'row',
         backgroundColor: 'rgba(122, 145, 129, 0.15)', // Light sage tint
-        borderRadius: 14,
-        padding: 4,
-        marginBottom: 20,
+        borderRadius: wpx(14),
+        padding: wpx(4),
+        marginBottom: hpx(20),
     },
     modeButton: {
         flex: 1,
-        paddingVertical: 10,
+        paddingVertical: hpx(10),
         alignItems: 'center',
-        borderRadius: 11,
+        borderRadius: wpx(11),
     },
     modeButtonActive: {
         backgroundColor: 'rgba(255, 255, 255, 0.8)', // Slightly transparent white
         elevation: 1,
     },
     modeButtonText: {
-        fontSize: 14,
+        fontSize: rfs(14),
         color: '#7A9181',
         fontWeight: '500',
     },
@@ -307,95 +308,95 @@ const styles = StyleSheet.create({
     categoryTag: {
         alignSelf: 'flex-start',
         backgroundColor: 'rgba(122, 145, 129, 0.1)',
-        paddingHorizontal: 16,
-        paddingVertical: 6,
-        borderRadius: 5,
-        marginBottom: 16,
+        paddingHorizontal: wpx(16),
+        paddingVertical: hpx(6),
+        borderRadius: wpx(5),
+        marginBottom: hpx(16),
 
     },
     categoryTagText: {
-        fontSize: 14,
+        fontSize: rfs(14),
         color: '#7A9181',
         fontWeight: '700',
     },
     promptBox: {
         backgroundColor: 'rgba(255, 255, 255, 0.6)', // Less white, more translucent
-        borderRadius: 16,
-        padding: 16,
-        marginBottom: 20,
-        borderWidth: 1,
+        borderRadius: wpx(16),
+        padding: wpx(16),
+        marginBottom: hpx(20),
+        borderWidth: wpx(1),
         borderColor: 'rgba(255, 255, 255, 0.4)',
     },
     promptText: {
-        fontSize: 14,
+        fontSize: rfs(14),
         color: colors.text.black,
-        lineHeight: 20,
+        lineHeight: rfs(20),
         fontWeight: 'normal',
         paddingHorizontal: spacing.sm
     },
     entryTitle: {
-        fontSize: 16,
+        fontSize: rfs(16),
         fontWeight: '700',
         color: colors.text.black,
-        marginBottom: 12,
+        marginBottom: hpx(12),
     },
     textInput: {
         backgroundColor: 'rgba(122, 145, 129, 0.08)',
-        borderRadius: 16,
-        padding: 16,
-        minHeight: 120,
-        fontSize: 14,
+        borderRadius: wpx(16),
+        padding: wpx(16),
+        minHeight: hpx(120),
+        fontSize: rfs(14),
         color: colors.text.black,
-        marginBottom: 20,
-        borderWidth: 1,
+        marginBottom: hpx(20),
+        borderWidth: wpx(1),
         borderColor: 'rgba(122, 145, 129, 0.1)',
     },
     actionButtons: {
         flexDirection: 'row',
-        gap: 12,
+        gap: wpx(12),
     },
     saveButton: {
         flex: 1,
         backgroundColor: '#7A9181',
-        paddingVertical: 14,
-        borderRadius: 12,
+        paddingVertical: hpx(14),
+        borderRadius: wpx(12),
         alignItems: 'center',
     },
     saveButtonText: {
-        fontSize: 15,
+        fontSize: rfs(15),
         color: '#FFFFFF',
         fontWeight: '600',
     },
     sectionTitle: {
-        fontSize: 18,
+        fontSize: rfs(18),
         fontWeight: '700',
         color: colors.text.black,
-        marginBottom: 16,
-        marginTop: 12,
+        marginBottom: hpx(16),
+        marginTop: hpx(12),
     },
     recentEntryCard: {
         backgroundColor: 'rgba(243, 241, 232, 0.7)',
-        borderRadius: 10,
-        padding: 8,
-        marginBottom: 6,
-        borderWidth: 1,
+        borderRadius: wpx(10),
+        padding: wpx(8),
+        marginBottom: hpx(6),
+        borderWidth: wpx(1),
         borderColor: 'rgba(0, 0, 0, 0.05)',
     },
     recentEntryCategory: {
         alignSelf: 'flex-start',
         backgroundColor: 'rgba(122, 145, 129, 0.1)',
-        paddingHorizontal: 8,
-        paddingVertical: 2,
-        borderRadius: 8,
-        fontSize: 11,
+        paddingHorizontal: wpx(8),
+        paddingVertical: hpx(2),
+        borderRadius: wpx(8),
+        fontSize: rfs(11),
         color: '#7A9181',
         fontWeight: '600',
-        marginBottom: 4,
+        marginBottom: hpx(4),
     },
     recentEntryContent: {
-        fontSize: 11,
+        fontSize: rfs(11),
         color: '#444444',
-        lineHeight: 16,
+        lineHeight: rfs(16),
     },
 });
 

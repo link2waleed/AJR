@@ -6,6 +6,7 @@ import StorageService from '../../services/StorageService';
 import { colors, spacing, typography } from '../../theme';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Line, Text as SvgText, Path } from 'react-native-svg';
+import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
 const { width } = Dimensions.get('window');
 const COMPASS_SIZE = Math.floor(width * 0.76);
@@ -366,7 +367,7 @@ const styles = StyleSheet.create({
         padding: spacing.xs,
     },
     headerTitle: {
-        fontSize: 18,
+        fontSize: rfs(18),
         fontWeight: '600',
         color: '#2D3D32',
     },
@@ -381,7 +382,7 @@ const styles = StyleSheet.create({
         left: 0,
         right: 0,
         textAlign: 'center',
-        fontSize: 18,
+        fontSize: rfs(18),
         fontWeight: '500',
         color: '#B03F3F',
     },
@@ -391,7 +392,7 @@ const styles = StyleSheet.create({
         left: 0,
         right: 0,
         textAlign: 'center',
-        fontSize: 18,
+        fontSize: rfs(18),
         fontWeight: '400',
         fontStyle: 'italic',
         color: '#6D8072',
@@ -400,7 +401,7 @@ const styles = StyleSheet.create({
         position: 'absolute',
         top: CENTER - 13,
         left: CENTER + DIAL_RADIUS + 10,
-        fontSize: 18,
+        fontSize: rfs(18),
         fontWeight: '400',
         fontStyle: 'italic',
         color: '#6D8072',
@@ -409,7 +410,7 @@ const styles = StyleSheet.create({
         position: 'absolute',
         top: CENTER - 13,
         right: CENTER + DIAL_RADIUS + 10,
-        fontSize: 18,
+        fontSize: rfs(18),
         fontWeight: '400',
         fontStyle: 'italic',
         color: '#6D8072',
@@ -421,8 +422,8 @@ const styles = StyleSheet.create({
     },
     pivotContainer: {
         position: 'absolute',
-        width: 24,
-        height: 24,
+        width: wpx(24),
+        height: hpx(24),
         justifyContent: 'center',
         alignItems: 'center',
         pointerEvents: 'none',
@@ -438,17 +439,17 @@ const styles = StyleSheet.create({
         pointerEvents: 'none',
     },
     bottomArea: {
-        paddingBottom: 80,
+        paddingBottom: hpx(80),
         alignItems: 'center',
         justifyContent: 'center',
     },
     alignmentText: {
         fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
         fontStyle: 'italic',
-        fontSize: 16,
-        lineHeight: 22,
+        fontSize: rfs(16),
+        lineHeight: rfs(22),
         textAlign: 'center',
-        paddingHorizontal: 50,
+        paddingHorizontal: wpx(50),
         color: '#5A6B5D',
     },
     alignmentTextInactive: {

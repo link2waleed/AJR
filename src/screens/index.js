@@ -32,6 +32,7 @@ export { default as CreateCircleStep2Screen } from './MyCircle/CreateCircleStep2
 export { default as JoinCircleScreen } from './MyCircle/JoinCircleScreen';
 export { default as ProfileScreen } from './ProfileScreen';
 export { default as PrayerAdjustmentsScreen } from './PrayerAdjustmentsScreen';
+export { default as PrayerMethodScreen } from './PrayerMethodScreen';
 export { default as DailyGrowthScreen } from './DailyGrowthScreen';
 
 // ================= MY HUB FEATURES =================

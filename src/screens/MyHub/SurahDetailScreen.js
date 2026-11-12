@@ -13,6 +13,7 @@ import { useSurahInfo } from '../../hooks/useSurahInfo';
 import { useReadingTimer } from '../../hooks/useReadingTimer';
 import FirebaseService from '../../services/FirebaseService';
 import { filterJihad } from '../../utils/textFilter';
+import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
 
 const SurahDetailScreen = ({ navigation, route }) => {
@@ -50,10 +51,11 @@ const SurahDetailScreen = ({ navigation, route }) => {
     const scrollViewRef = useRef(null);
     const translationListRef = useRef(null);
     const lastAutoScrollAyahRef = useRef(null);
-    const initialAyahJumpDoneRef = useRef(false);
+    const [isJumpDone, setIsJumpDone] = useState(false);
+    const isJumpDoneRef = useRef(false);
 
     // Use audio hook
-    const { playAudio, playSequential, pauseSequential, resumeSequential, stopSequential, currentlyPlaying, isPlaying, isLoading, isSequentialMode, cleanup } = useAudioPlayer();
+    const { playAudio, playSequential, pauseSequential, resumeSequential, stopSequential, currentlyPlaying, isPlaying, isLoading, loadingAyah, isSequentialMode, cleanup } = useAudioPlayer();
 
     // Use tafsir hook
     const { tafsirModalVisible, tafsirContent, tafsirLoading, fetchTafsir, closeTafsir } = useTafsir();
@@ -270,39 +272,66 @@ const SurahDetailScreen = ({ navigation, route }) => {
         });
     }, [currentlyPlaying]);
 
+    // Track the latest saveLastRead function to avoid closure traps in onViewableItemsChanged
+    const saveLastReadRef = React.useRef(saveLastRead);
     React.useEffect(() => {
-        if (activeTab !== 'Translation' || !surahDetails?.ayahs?.length || !initialAyahNumber || initialAyahJumpDoneRef.current) {
+        saveLastReadRef.current = saveLastRead;
+    });
+
+    const viewabilityConfig = React.useRef({
+        itemVisiblePercentThreshold: 50,
+    }).current;
+
+    const onViewableItemsChanged = React.useRef(({ viewableItems }) => {
+        // Do not save progress if we are in the middle of the initial invisible jump
+        if (initialAyahNumber && !isJumpDoneRef.current) {
             return;
         }
 
-        const visibleAyahs = surahDetails.ayahs.slice(0, displayedAyahsCount);
-        const targetIndex = visibleAyahs.findIndex((ayah) => {
+        if (viewableItems && viewableItems.length > 0) {
+            // Get the topmost visible item (index 0 in viewableItems)
+            const topmostItem = viewableItems[0].item;
+            if (topmostItem && topmostItem.numberInSurah) {
+                saveLastReadRef.current({
+                    lastAyahNumber: topmostItem.numberInSurah,
+                    lastAyahLabel: `Ayah ${topmostItem.numberInSurah}`,
+                    lastAyahSurahNumber: topmostItem.surah?.number || targetId
+                });
+            }
+        }
+    }).current;
+
+    const initialTargetIndex = React.useMemo(() => {
+        if (!surahDetails?.ayahs?.length || !initialAyahNumber) return undefined;
+        const targetIndex = surahDetails.ayahs.findIndex((ayah) => {
             if (isJuzMode) {
                 return ayah.numberInSurah === initialAyahNumber && (!initialAyahSurahNumber || ayah.surah?.number === initialAyahSurahNumber);
             }
-
             return ayah.numberInSurah === initialAyahNumber;
         });
+        return targetIndex >= 0 ? targetIndex : undefined;
+    }, [surahDetails, initialAyahNumber, initialAyahSurahNumber, isJuzMode]);
 
-        if (targetIndex < 0) {
-            if (displayedAyahsCount < surahDetails.ayahs.length) {
-                const nextCount = Math.min(Math.max(displayedAyahsCount, initialAyahNumber + 3), surahDetails.ayahs.length);
-                if (nextCount !== displayedAyahsCount) {
-                    setDisplayedAyahsCount(nextCount);
-                }
-            }
+    React.useEffect(() => {
+        if (activeTab !== 'Translation' || !surahDetails?.ayahs?.length || !initialAyahNumber || isJumpDone || initialTargetIndex === undefined) {
             return;
         }
 
-        initialAyahJumpDoneRef.current = true;
         requestAnimationFrame(() => {
             translationListRef.current?.scrollToIndex({
-                index: targetIndex,
+                index: initialTargetIndex,
                 animated: false,
-                viewPosition: 0.18,
+                viewPosition: 0,
             });
+            // Give enough time for onScrollToIndexFailed to fire and finish its two-pass jump
+            setTimeout(() => {
+                if (!isJumpDoneRef.current) {
+                    isJumpDoneRef.current = true;
+                    setIsJumpDone(true);
+                }
+            }, 150);
         });
-    }, [activeTab, initialAyahNumber, initialAyahSurahNumber, displayedAyahsCount, surahDetails]);
+    }, [activeTab, initialAyahNumber, initialAyahSurahNumber, surahDetails, isJumpDone, initialTargetIndex]);
 
     // Start timer only after saved time is loaded
     React.useEffect(() => {
@@ -457,7 +486,7 @@ const SurahDetailScreen = ({ navigation, route }) => {
     };
 
     const handleTranslationAyahPlay = async (startIndex, ayahNumber) => {
-        const ayahsToPlay = surahDetails?.ayahs?.slice(0, displayedAyahsCount) || [];
+        const ayahsToPlay = surahDetails?.ayahs || [];
         if (!ayahsToPlay.length) return;
 
         // Match Reading tab behavior: sequential playback with the same transition timing.
@@ -482,8 +511,7 @@ const SurahDetailScreen = ({ navigation, route }) => {
             return;
         }
 
-        const visibleAyahs = surahDetails.ayahs.slice(0, displayedAyahsCount);
-        const activeIndex = visibleAyahs.findIndex((ayah) => ayah.numberInSurah === currentlyPlaying);
+        const activeIndex = surahDetails.ayahs.findIndex((ayah) => ayah.numberInSurah === currentlyPlaying);
 
         if (activeIndex < 0 || lastAutoScrollAyahRef.current === currentlyPlaying) {
             return;
@@ -495,7 +523,7 @@ const SurahDetailScreen = ({ navigation, route }) => {
             translationListRef.current?.scrollToIndex({
                 index: activeIndex,
                 animated: true,
-                viewPosition: 0.18,
+                viewPosition: 0,
             });
         });
     }, [activeTab, currentlyPlaying, displayedAyahsCount, surahDetails]);
@@ -582,7 +610,7 @@ const SurahDetailScreen = ({ navigation, route }) => {
                         {/* Wrapper for Surah Name if in Juz Mode */}
                         {isJuzMode && surahMeta && (
                             <View style={{ marginBottom: 4 }}>
-                                <Text style={{ fontSize: 10, color: colors.primary.darkSage, fontWeight: 'bold' }}>
+                                <Text style={{ fontSize: rfs(10), color: colors.primary.darkSage, fontWeight: 'bold' }}>
                                     {surahMeta.englishName} ({surahMeta.name})
                                 </Text>
                             </View>
@@ -610,13 +638,18 @@ const SurahDetailScreen = ({ navigation, route }) => {
                                     <TouchableOpacity
                                         style={styles.playAudioRow}
                                         onPress={() => handleTranslationAyahPlay(index, number)}
+                                        disabled={loadingAyah === number}
                                     >
-                                        <Ionicons
-                                            name={currentlyPlaying === number && isPlaying ? "pause-circle" : "play-circle"}
-                                            size={20}
-                                            color={currentlyPlaying === number && isPlaying ? colors.primary.darkSage : colors.text.grey}
-                                        />
-                                        <Text style={styles.infoText}>Play Audio</Text>
+                                        {loadingAyah === number ? (
+                                            <ActivityIndicator size="small" color={colors.primary.darkSage} style={{ marginRight: 4 }} />
+                                        ) : (
+                                            <Ionicons
+                                                name={currentlyPlaying === number && isPlaying ? "pause-circle" : "play-circle"}
+                                                size={20}
+                                                color={currentlyPlaying === number && isPlaying ? colors.primary.darkSage : colors.text.grey}
+                                            />
+                                        )}
+                                        <Text style={styles.infoText}>{loadingAyah === number ? "Loading..." : "Play Audio"}</Text>
                                     </TouchableOpacity>
                                 </View>
                             </View>
@@ -703,7 +736,8 @@ const SurahDetailScreen = ({ navigation, route }) => {
                         activeTab === 'Translation' ? (
                             <FlatList
                                 ref={translationListRef}
-                                data={surahDetails.ayahs.slice(0, displayedAyahsCount)}
+                                style={{ opacity: (!initialAyahNumber || isJumpDone) ? 1 : 0 }}
+                                data={surahDetails.ayahs}
                                 keyExtractor={(item) => item.number.toString()}
                                 renderItem={({ item, index }) => (
                                     <AyahCard
@@ -716,25 +750,21 @@ const SurahDetailScreen = ({ navigation, route }) => {
                                     />
                                 )}
                                 ListHeaderComponent={
-                                    <Text style={styles.surahTitleText}>
-                                        {headerTitle} {headerSubtitle ? `- ${headerSubtitle}` : ''}
-                                    </Text>
-                                }
-                                ListFooterComponent={
-                                    <>
-                                        {/* Load More Button */}
-                                        {displayedAyahsCount < surahDetails.ayahs.length && (
-                                            <TouchableOpacity
-                                                style={styles.continueReadingMainBtn}
-                                                onPress={() => setDisplayedAyahsCount(prev => Math.min(prev + 10, surahDetails.ayahs.length))}
-                                            >
-                                                <Text style={styles.continueReadingMainBtnText}>Load More Ayahs</Text>
-                                                <Ionicons name="arrow-down" size={20} color="#FFFFFF" />
-                                            </TouchableOpacity>
+                                    <View style={{ alignItems: 'center', width: '100%' }}>
+                                        <Text style={styles.surahTitleText}>
+                                            {headerTitle} {headerSubtitle ? `- ${headerSubtitle}` : ''}
+                                        </Text>
+                                        {(!isJuzMode && targetId !== 9 && targetId !== 1) && (
+                                            <Text style={[styles.arabicText, { textAlign: 'center', fontSize: fontSize + 12, marginTop: 15, marginBottom: 20 }]}>
+                                                بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
+                                            </Text>
                                         )}
+                                    </View>
+                                }
 
-                                        {/* Complete Reading Button - shown when all ayahs are loaded */}
-                                        {displayedAyahsCount >= surahDetails.ayahs.length && (
+                                ListFooterComponent={
+                                    <View style={{ paddingTop: 20 }}>
+                                        {(!initialAyahNumber || isJumpDone) && (
                                             <TouchableOpacity
                                                 style={styles.continueReadingMainBtn}
                                                 onPress={openReflectionModal}
@@ -743,35 +773,38 @@ const SurahDetailScreen = ({ navigation, route }) => {
                                                 <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
                                             </TouchableOpacity>
                                         )}
-                                    </>
+                                    </View>
                                 }
                                 contentContainerStyle={styles.scrollContent}
                                 showsVerticalScrollIndicator={false}
-                                initialNumToRender={10}
-                                maxToRenderPerBatch={10}
-                                windowSize={5}
+                                initialNumToRender={8}
+                                maxToRenderPerBatch={8}
+                                windowSize={21}
                                 removeClippedSubviews={true}
                                 onScrollToIndexFailed={({ index, averageItemLength }) => {
-                                    const fallbackOffset = Math.max(0, index * (averageItemLength || 240));
+                                    const fallbackOffset = Math.max(0, index * (averageItemLength || 260));
                                     translationListRef.current?.scrollToOffset({
                                         offset: fallbackOffset,
-                                        animated: true,
+                                        animated: false,
                                     });
 
                                     setTimeout(() => {
                                         translationListRef.current?.scrollToIndex({
                                             index,
-                                            animated: true,
-                                            viewPosition: 0.18,
+                                            animated: false,
+                                            viewPosition: 0,
                                         });
-                                    }, 120);
+                                        // Guarantee the screen stays invisible until this final jump is done!
+                                        setTimeout(() => {
+                                            if (!isJumpDoneRef.current) {
+                                                isJumpDoneRef.current = true;
+                                                setIsJumpDone(true);
+                                            }
+                                        }, 50);
+                                    }, 50);
                                 }}
-                                onEndReached={() => {
-                                    if (displayedAyahsCount < surahDetails.ayahs.length) {
-                                        setDisplayedAyahsCount(prev => Math.min(prev + 10, surahDetails.ayahs.length));
-                                    }
-                                }}
-                                onEndReachedThreshold={0.5}
+                                onViewableItemsChanged={onViewableItemsChanged}
+                                viewabilityConfig={viewabilityConfig}
                             />
                         ) : (
                             <ScrollView
@@ -780,12 +813,12 @@ const SurahDetailScreen = ({ navigation, route }) => {
                                 contentContainerStyle={styles.scrollContent}
                                 onScroll={({ nativeEvent }) => {
                                     const { layoutMeasurement, contentOffset, contentSize } = nativeEvent;
-                                    const paddingToBottom = 300;
+                                    const paddingToBottom = 1500;
                                     const isCloseToBottom = layoutMeasurement.height + contentOffset.y >= contentSize.height - paddingToBottom;
 
                                     if (isCloseToBottom && displayedReadingAyahsCount < (surahDetails?.ayahs?.length || 0)) {
                                         setDisplayedReadingAyahsCount(prev => {
-                                            const newCount = Math.min(prev + 10, surahDetails.ayahs.length);
+                                            const newCount = Math.min(prev + 30, surahDetails.ayahs.length);
                                             console.log(`Reading Tab - Loading ayahs: ${prev} -> ${newCount} of ${surahDetails.ayahs.length}`);
                                             return newCount;
                                         });
@@ -797,6 +830,13 @@ const SurahDetailScreen = ({ navigation, route }) => {
                                 <Text style={styles.surahTitleText}>
                                     {headerTitle} {headerSubtitle ? `- ${headerSubtitle}` : ''}
                                 </Text>
+                                {(!isJuzMode && targetId !== 9 && targetId !== 1) && (
+                                    <View style={{ alignItems: 'center', width: '100%' }}>
+                                        <Text style={[styles.arabicText, { textAlign: 'center', fontSize: fontSize + 12, marginTop: 15, marginBottom: 20 }]}>
+                                            بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ
+                                        </Text>
+                                    </View>
+                                )}
                                 <View>
                                     {/* Reading Mode UI */}
                                     <View style={styles.readingSubHeader}>
@@ -952,10 +992,10 @@ const SurahDetailScreen = ({ navigation, route }) => {
                                         <View>
                                             {/* Surah Name Header */}
                                             <View style={[styles.surahInfoHeader, { paddingVertical: 10, marginBottom: 5, borderBottomWidth: 0 }]}>
-                                                <Text style={[styles.surahInfoArabicName, { fontSize: 28, marginBottom: 4 }]}>
+                                                <Text style={[styles.surahInfoArabicName, { fontSize: rfs(28), marginBottom: 4 }]}>
                                                     {surahInfoContent.name_arabic || surahInfoContent.name || (isJuzMode ? "" : surahArabicName)}
                                                 </Text>
-                                                <Text style={[styles.surahInfoEnglishName, { fontSize: 16 }]}>
+                                                <Text style={[styles.surahInfoEnglishName, { fontSize: rfs(16) }]}>
                                                     {surahInfoContent.name_simple || surahInfoContent.englishName || (isJuzMode ? "" : surahEnglishName)}
                                                 </Text>
                                             </View>

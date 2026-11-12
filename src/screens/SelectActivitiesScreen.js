@@ -15,6 +15,7 @@ import { GradientBackground, Button } from '../components';
 import { colors, typography, spacing, borderRadius, shadows } from '../theme';
 import FirebaseService from '../services/FirebaseService';
 import auth from '@react-native-firebase/auth';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -242,7 +243,7 @@ const styles = StyleSheet.create({
     },
     loadingText: {
         marginTop: spacing.md,
-        fontSize: 14,
+        fontSize: rfs(14),
         color: colors.text.grey,
     },
     backButton: {
@@ -265,14 +266,14 @@ const styles = StyleSheet.create({
         marginBottom: spacing.md,
     },
     title: {
-        fontSize: isSmallDevice ? 20 : 24,
+        fontSize: rfs(24),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         textAlign: 'center',
-        lineHeight: isSmallDevice ? 28 : 32,
+        lineHeight: rfs(32),
     },
     subtitle: {
-        fontSize: isSmallDevice ? 13 : 15,
+        fontSize: rfs(15),
         color: colors.text.grey,
         textAlign: 'center',
         marginBottom: spacing.xl,
@@ -285,15 +286,15 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: 'rgba(255,255,255,0.62)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         borderRadius: borderRadius.lg,
         padding: spacing.md,
         marginBottom: spacing.sm,
     },
     cardIconContainer: {
-        width: 44,
-        height: 44,
+        width: wpx(44),
+        height: hpx(44),
         borderRadius: borderRadius.md,
         backgroundColor: colors.accent.icon,
         alignItems: 'center',
@@ -301,20 +302,20 @@ const styles = StyleSheet.create({
         marginRight: spacing.md,
     },
     cardIcon: {
-        width: 24,
-        height: 24,
+        width: wpx(24),
+        height: hpx(24),
     },
     cardContent: {
         flex: 1,
     },
     cardTitle: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
-        marginBottom: 2,
+        marginBottom: hpx(2),
     },
     cardSubtitle: {
-        fontSize: isSmallDevice ? 11 : 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
     },
     radioGroup: {
@@ -327,7 +328,7 @@ const styles = StyleSheet.create({
         marginLeft: spacing.sm,
     },
     radioLabel: {
-        fontSize: isSmallDevice ? 12 : 14,
+        fontSize: rfs(14),
         color: colors.text.darkMuted,
         marginRight: spacing.xs,
     },
@@ -336,10 +337,10 @@ const styles = StyleSheet.create({
         fontWeight: typography.fontWeight.medium,
     },
     radioOuter: {
-        width: 20,
-        height: 20,
-        borderRadius: 10,
-        borderWidth: 2,
+        width: wpx(20),
+        height: hpx(20),
+        borderRadius: wpx(10),
+        borderWidth: wpx(2),
         borderColor: '#D0D0D0',
         alignItems: 'center',
         justifyContent: 'center',
@@ -348,9 +349,9 @@ const styles = StyleSheet.create({
         borderColor: colors.primary.sage,
     },
     radioInner: {
-        width: 10,
-        height: 10,
-        borderRadius: 5,
+        width: wpx(10),
+        height: hpx(10),
+        borderRadius: wpx(5),
         backgroundColor: colors.primary.sage,
     },
     buttonContainer: {

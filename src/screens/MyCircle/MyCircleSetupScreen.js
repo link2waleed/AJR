@@ -10,34 +10,17 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
-import FirebaseService from '../../services/FirebaseService';
-import { useSubscription } from '../../context';
-import LimitPopupModal from '../../components/LimitPopupModal';
 import createCircleIcon from '../../../assets/images/create-circle.png';
 import joinCircleIcon from '../../../assets/images/circle.png';
+import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
 const horizontalPadding = isSmallDevice ? spacing.md : spacing.lg;
 
 const MyCircleSetupScreen = ({ navigation }) => {
-    const { isProUser } = useSubscription();
-    const [showLimitModal, setShowLimitModal] = useState(false);
-
     const handleCreateCircle = async () => {
-        if (!isProUser) {
-            const ownedCount = await FirebaseService.getOwnedCirclesCount();
-            if (ownedCount >= 1) {
-                setShowLimitModal(true);
-                return;
-            }
-        }
         navigation.navigate('CreateCircle');
-    };
-
-    const handleUpgrade = () => {
-        setShowLimitModal(false);
-        navigation.navigate('Subscription', { variant: 'circle' });
     };
 
     const handleJoinCircle = () => {
@@ -114,13 +97,7 @@ const MyCircleSetupScreen = ({ navigation }) => {
                 </TouchableOpacity>
             </View>
 
-            <LimitPopupModal
-                visible={showLimitModal}
-                title="AJR+"
-                message={"• Create unlimited circles\n• Up to 25 members in each circle\n• Priority access to insights"}
-                onClose={() => setShowLimitModal(false)}
-                onUpgrade={handleUpgrade}
-            />
+
         </View>
     );
 };
@@ -150,18 +127,18 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     title: {
-        fontSize: isSmallDevice ? 22 : 26,
+        fontSize: rfs(26),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         textAlign: 'center',
         marginBottom: spacing.sm,
     },
     subtitle: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         color: colors.text.grey,
         textAlign: 'center',
         marginBottom: spacing.xl,
-        lineHeight: 22,
+        lineHeight: rfs(22),
         paddingHorizontal: spacing.sm,
     },
     optionsContainer: {
@@ -172,15 +149,15 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: 'rgba(255,255,255,0.62)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         borderRadius: borderRadius.lg,
         padding: spacing.md,
         marginBottom: spacing.sm,
     },
     optionIconContainer: {
-        width: 44,
-        height: 44,
+        width: wpx(44),
+        height: hpx(44),
         borderRadius: borderRadius.md,
         backgroundColor: '#D8EAD7',
         alignItems: 'center',
@@ -189,7 +166,7 @@ const styles = StyleSheet.create({
     },
     optionLabel: {
         flex: 1,
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
@@ -205,12 +182,12 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.md,
         paddingHorizontal: spacing.lg,
         borderRadius: borderRadius.lg,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         backgroundColor: 'rgba(255,255,255,0.8)',
     },
     skipText: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         color: colors.text.black,
         marginRight: spacing.xs,
     },

@@ -7,6 +7,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { colors, typography, spacing } from '../theme';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const OnboardingHeader = ({ userName = 'User', stepNumber = 1, totalSteps = 8 }) => {
     return (
@@ -25,20 +26,20 @@ const styles = StyleSheet.create({
         paddingTop: spacing.md,
         paddingBottom: spacing.lg,
         backgroundColor: 'rgba(255, 255, 255, 0.5)',
-        borderBottomWidth: 1,
+        borderBottomWidth: wpx(1),
         borderBottomColor: 'rgba(255, 255, 255, 0.3)',
     },
     headerContent: {
         justifyContent: 'space-between',
     },
     greeting: {
-        fontSize: 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         marginBottom: spacing.xs,
     },
     stepIndicator: {
-        fontSize: 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
         fontWeight: '500',
     },

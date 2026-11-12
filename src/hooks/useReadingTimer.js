@@ -265,8 +265,21 @@ export const useReadingTimer = () => {
             } else if (nextAppState === 'active') {
                 // App returned to foreground - resume if it was running before
                 if (wasRunningBeforeBackgroundRef.current) {
-                    console.log('📱 App foregrounded - resuming reading timer');
                     wasRunningBeforeBackgroundRef.current = false;
+
+                    // Check if the date changed while backgrounded (e.g. user slept overnight)
+                    const savedDateKey = currentDateRef.current;
+                    const nowDateKey = FirebaseService.getLocalDateKey();
+                    if (savedDateKey && nowDateKey !== savedDateKey) {
+                        console.log('📱 New day detected on resume — resetting reading timer');
+                        setElapsedTime(0);
+                        elapsedTimeRef.current = 0;
+                        currentDateRef.current = nowDateKey;
+                        AsyncStorage.removeItem(storageKey).catch(console.error);
+                        FirebaseService.resetDailyReadingTime().catch(console.error);
+                    }
+
+                    console.log('📱 App foregrounded - resuming reading timer');
                     startTimer();
                 }
             }

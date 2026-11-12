@@ -16,6 +16,7 @@ import { Button } from '../components';
 import { colors, typography, spacing, borderRadius } from '../theme';
 import FirebaseService from '../services/FirebaseService';
 import clockIcon from '../../assets/images/clock.png';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
@@ -120,7 +121,7 @@ const QuranGoalScreen = ({ navigation, route }) => {
         return (
             <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
                 <ActivityIndicator size="large" color={colors.primary.darkSage} />
-                <Text style={{ marginTop: spacing.md, fontSize: 14, color: colors.text.grey }}>
+                <Text style={{ marginTop: spacing.md, fontSize: rfs(14), color: colors.text.grey }}>
                     Loading your Quran settings...
                 </Text>
             </View>
@@ -212,18 +213,18 @@ const styles = StyleSheet.create({
         paddingBottom: spacing.md,
     },
     title: {
-        fontSize: isSmallDevice ? 22 : 26,
+        fontSize: rfs(26),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         textAlign: 'center',
         marginBottom: spacing.sm,
     },
     subtitle: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         color: colors.text.grey,
         textAlign: 'center',
         marginBottom: spacing.xl,
-        lineHeight: 22,
+        lineHeight: rfs(22),
     },
     inputsContainer: {
         marginTop: spacing.md,
@@ -232,7 +233,7 @@ const styles = StyleSheet.create({
         marginBottom: spacing.md,
     },
     label: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         marginBottom: spacing.sm,
@@ -242,14 +243,14 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         backgroundColor: 'rgba(255,255,255,0.85)',
         borderRadius: borderRadius.lg,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#C5C5C5',
         paddingHorizontal: spacing.md,
         paddingVertical: spacing.sm,
     },
     inputIconImage: {
-        width: 20,
-        height: 20,
+        width: wpx(20),
+        height: hpx(20),
         marginRight: spacing.sm,
     },
     input: {
@@ -267,7 +268,7 @@ const styles = StyleSheet.create({
         width: '100%',
     },
     skipText: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         color: colors.text.black,
         marginRight: spacing.xs,
     },

@@ -22,6 +22,7 @@ import duhurIcon from '../../assets/images/duhur.png';
 import asrIcon from '../../assets/images/asr.png';
 import maghribIcon from '../../assets/images/mughrib.png';
 import ishaIcon from '../../assets/images/isha.png';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
@@ -331,8 +332,8 @@ const styles = StyleSheet.create({
         marginBottom: spacing.sm,
     },
     backButton: {
-        width: 40,
-        height: 40,
+        width: wpx(40),
+        height: hpx(40),
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -342,13 +343,13 @@ const styles = StyleSheet.create({
         gap: spacing.xs,
     },
     headerTitle: {
-        fontSize: isSmallDevice ? 18 : 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
     },
 
     subtitle: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         color: colors.text.grey,
         textAlign: 'center',
         marginBottom: spacing.xl,
@@ -367,7 +368,7 @@ const styles = StyleSheet.create({
     // ── Prayer card ──
     prayerCard: {
         backgroundColor: 'rgba(255,255,255,0.62)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         borderRadius: borderRadius.lg,
         marginBottom: spacing.sm,
@@ -379,13 +380,13 @@ const styles = StyleSheet.create({
         padding: spacing.md,
     },
     prayerIcon: {
-        width: 36,
-        height: 36,
+        width: wpx(36),
+        height: hpx(36),
         marginRight: spacing.md,
     },
     prayerName: {
         flex: 1,
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
@@ -398,7 +399,7 @@ const styles = StyleSheet.create({
     prayerDetails: {
         paddingHorizontal: spacing.md,
         paddingBottom: spacing.md,
-        borderTopWidth: 1,
+        borderTopWidth: wpx(1),
         borderTopColor: 'rgba(0,0,0,0.04)',
     },
     settingRow: {
@@ -412,14 +413,14 @@ const styles = StyleSheet.create({
         marginRight: spacing.sm,
     },
     settingLabel: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
     settingSubtext: {
-        fontSize: isSmallDevice ? 11 : 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
 
     // ── Sound mode button ──
@@ -430,10 +431,10 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.md,
         paddingVertical: spacing.xs + 2,
         paddingHorizontal: spacing.sm + 2,
-        gap: 6,
+        gap: wpx(6),
     },
     soundModeButtonText: {
-        fontSize: 13,
+        fontSize: rfs(13),
         fontWeight: typography.fontWeight.semibold,
         color: '#FFFFFF',
     },
@@ -441,14 +442,14 @@ const styles = StyleSheet.create({
     // ── Legend ──
     legendBox: {
         backgroundColor: 'rgba(255,255,255,0.5)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         borderRadius: borderRadius.lg,
         padding: spacing.md,
         marginBottom: spacing.xl,
     },
     legendTitle: {
-        fontSize: isSmallDevice ? 14 : 15,
+        fontSize: rfs(15),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         marginBottom: spacing.sm,
@@ -456,24 +457,24 @@ const styles = StyleSheet.create({
     legendRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 4,
+        paddingVertical: hpx(4),
     },
     legendIconWrap: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
+        width: wpx(28),
+        height: hpx(28),
+        borderRadius: wpx(14),
         backgroundColor: 'rgba(122,158,127,0.1)',
         justifyContent: 'center',
         alignItems: 'center',
         marginRight: spacing.sm,
     },
     legendLabel: {
-        fontSize: 13,
+        fontSize: rfs(13),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
     },
     legendDesc: {
-        fontSize: 13,
+        fontSize: rfs(13),
         color: colors.text.grey,
     },
 });

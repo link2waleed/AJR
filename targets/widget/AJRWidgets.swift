@@ -35,7 +35,7 @@ struct DailyAJRRingsWidget: Widget {
                 .ajrWidgetBackground()
         }
         .configurationDisplayName("Daily AJR")
-        .description("Track your Salah, Quran & Dhikr progress.")
+        .description("Track your Prayer, Quran & Dhikr progress.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
 }
@@ -83,7 +83,7 @@ struct DailyAJRRingsEntryView: View {
     @ViewBuilder
     private func legendListView(withDividers: Bool) -> some View {
         let activeLegends: [(id: Int, color: Color, label: String, pct: Int)] = [
-            (entry.data.salah.isActive ?? true) ? (0, AJRColors.salahRing, "Salah", entry.data.salah.percentage) : nil,
+            (entry.data.salah.isActive ?? true) ? (0, AJRColors.salahRing, "Prayer", entry.data.salah.percentage) : nil,
             (entry.data.quran.isActive ?? true) ? (1, AJRColors.quranRing, "Quran", entry.data.quran.percentage) : nil,
             (entry.data.dhikr.isActive ?? true) ? (2, AJRColors.dhikrRing, "Dhikr", entry.data.dhikr.percentage) : nil,
             (entry.data.journal?.isActive ?? false) ? (3, AJRColors.journalRing, "Journal", entry.data.journal?.percentage ?? 0) : nil
@@ -100,20 +100,23 @@ struct DailyAJRRingsEntryView: View {
     }
 
     private func legendRow(color: Color, label: String, pct: Int) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Circle()
                 .fill(color)
                 .frame(width: 8, height: 8)
             
             Text(label)
-                .font(.system(size: 14, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundColor(AJRColors.textBlack)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             
-            Spacer()
+            Spacer(minLength: 4)
             
             Text("\(pct)%")
-                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .font(.system(size: 13, weight: .bold, design: .rounded))
                 .foregroundColor(AJRColors.textGrey)
+                .lineLimit(1)
         }
     }
 }
@@ -130,7 +133,7 @@ struct NextSalahWidget: Widget {
             NextSalahEntryView(entry: entry)
                 .ajrWidgetBackground()
         }
-        .configurationDisplayName("Next Salah")
+        .configurationDisplayName("Next Prayer")
         .description("See your next prayer time at a glance.")
         .supportedFamilies([.systemSmall, .systemMedium])
     }
@@ -199,7 +202,7 @@ struct CombinedAJRWidget: Widget {
                 .ajrWidgetBackground()
         }
         .configurationDisplayName("AJR Overview")
-        .description("Daily rings, next salah, and circle progress.")
+        .description("Daily rings, next prayer, and circle progress.")
         .supportedFamilies([.systemMedium, .systemLarge])
     }
 }
@@ -267,7 +270,7 @@ struct CombinedAJREntryView: View {
     @ViewBuilder
     private func legendListView(withDividers: Bool) -> some View {
         let activeLegends: [(id: Int, color: Color, label: String, pct: Int)] = [
-            (entry.data.salah.isActive ?? true) ? (0, AJRColors.salahRing, "Salah", entry.data.salah.percentage) : nil,
+            (entry.data.salah.isActive ?? true) ? (0, AJRColors.salahRing, "Prayer", entry.data.salah.percentage) : nil,
             (entry.data.quran.isActive ?? true) ? (1, AJRColors.quranRing, "Quran", entry.data.quran.percentage) : nil,
             (entry.data.dhikr.isActive ?? true) ? (2, AJRColors.dhikrRing, "Dhikr", entry.data.dhikr.percentage) : nil,
             (entry.data.journal?.isActive ?? false) ? (3, AJRColors.journalRing, "Journal", entry.data.journal?.percentage ?? 0) : nil
@@ -284,20 +287,23 @@ struct CombinedAJREntryView: View {
     }
 
     private func legendRow(color: Color, label: String, pct: Int) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Circle()
                 .fill(color)
                 .frame(width: 8, height: 8)
             
             Text(label)
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 12, weight: .medium))
                 .foregroundColor(AJRColors.textBlack)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             
-            Spacer()
+            Spacer(minLength: 4)
             
             Text("\(pct)%")
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.system(size: 12, weight: .bold, design: .rounded))
                 .foregroundColor(AJRColors.textGrey)
+                .lineLimit(1)
         }
     }
 }

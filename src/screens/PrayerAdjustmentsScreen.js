@@ -12,12 +12,14 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../theme';
 import StorageService from '../services/StorageService';
+import PrayerTimeService from '../services/PrayerTimeService';
 
 import fajrIcon from '../../assets/images/fajr.png';
 import duhurIcon from '../../assets/images/duhur.png';
 import asrIcon from '../../assets/images/asr.png';
 import maghribIcon from '../../assets/images/mughrib.png';
 import ishaIcon from '../../assets/images/isha.png';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
@@ -126,7 +128,7 @@ const PrayerAdjustmentsScreen = ({ navigation, route }) => {
             setSavedOffsets({ ...offsets });
             // Invalidate prayer cache so next fetch applies new offsets
             await invalidatePrayerCache();
-            Alert.alert('Saved', 'Your prayer time adjustments have been saved. Prayer times will update on next refresh.');
+            Alert.alert('Saved', 'Your prayer time adjustments have been saved and applied to your prayer times and notifications.');
         } catch (error) {
             console.error('Error saving prayer adjustments:', error);
             Alert.alert('Error', 'Failed to save adjustments. Please try again.');
@@ -136,17 +138,15 @@ const PrayerAdjustmentsScreen = ({ navigation, route }) => {
     };
 
     /**
-     * Invalidate cached prayer data so the new adjustments take effect
-     * on the next app open / prayer times screen visit.
+     * Clear cached prayer data and reschedule notifications so the new
+     * adjustments take effect everywhere immediately.
      */
     const invalidatePrayerCache = async () => {
         try {
-            const AsyncStorage = require('@react-native-async-storage/async-storage').default;
-            await AsyncStorage.removeItem('@ajr_prayer_times');
-            await AsyncStorage.removeItem('@ajr_full_timings');
-            console.log('🕌 Prayer cache invalidated after adjustment change');
+            await PrayerTimeService.applySettingsChange();
+            console.log('🕌 Prayer cache invalidated and notifications rescheduled after adjustment change');
         } catch (e) {
-            console.warn('Could not invalidate prayer cache:', e);
+            console.warn('Could not apply prayer adjustment change:', e);
         }
     };
 
@@ -185,7 +185,7 @@ const PrayerAdjustmentsScreen = ({ navigation, route }) => {
                         <Ionicons name="information-circle-outline" size={22} color={colors.primary.sage} />
                     </View>
                     <Text style={styles.infoText}>
-                        Fine-tune your prayer times by adding or subtracting minutes. Adjustments are applied to the calculated prayer times from your local masjid or API source.
+                        Fine-tune your prayer times by adding or subtracting minutes. Use this to match your local masjid's timetable exactly. Adjustments are applied on top of the calculation method.
                     </Text>
                 </View>
 
@@ -283,20 +283,20 @@ const styles = StyleSheet.create({
         marginBottom: spacing.lg,
     },
     backButton: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
+        width: wpx(40),
+        height: hpx(40),
+        borderRadius: wpx(20),
         backgroundColor: 'rgba(255,255,255,0.7)',
         alignItems: 'center',
         justifyContent: 'center',
     },
     headerTitle: {
-        fontSize: isSmallDevice ? 18 : 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
     },
     headerRight: {
-        width: 40,
+        width: wpx(40),
     },
 
     // ─── Info Card ─────────────────────────────────
@@ -306,33 +306,33 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.lg,
         padding: spacing.md,
         marginBottom: spacing.lg,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: 'rgba(122, 158, 127, 0.15)',
     },
     infoIconContainer: {
         marginRight: spacing.sm,
-        marginTop: 1,
+        marginTop: hpx(1),
     },
     infoText: {
         flex: 1,
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         color: colors.text.grey,
-        lineHeight: 19,
+        lineHeight: rfs(19),
     },
 
     // ─── Section Title ─────────────────────────────
     sectionTitle: {
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.grey,
         marginBottom: spacing.sm,
-        letterSpacing: 0.5,
+        letterSpacing: rfs(0.5),
     },
 
     // ─── Prayer List Card ──────────────────────────
     prayerListCard: {
         backgroundColor: 'rgba(255,255,255,0.62)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         borderRadius: borderRadius.xl,
         overflow: 'hidden',
@@ -353,9 +353,9 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     prayerIconCircle: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
+        width: wpx(40),
+        height: hpx(40),
+        borderRadius: wpx(20),
         alignItems: 'center',
         justifyContent: 'center',
         marginRight: spacing.sm,
@@ -364,17 +364,17 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     prayerName: {
-        fontSize: isSmallDevice ? 15 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
     },
     prayerDescription: {
-        fontSize: isSmallDevice ? 11 : 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
-        marginTop: 1,
+        marginTop: hpx(1),
     },
     separator: {
-        height: 1,
+        height: hpx(1),
         backgroundColor: 'rgba(0,0,0,0.04)',
         marginHorizontal: spacing.md,
     },
@@ -386,22 +386,22 @@ const styles = StyleSheet.create({
         gap: spacing.xs,
     },
     adjustButton: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
+        width: wpx(34),
+        height: hpx(34),
+        borderRadius: wpx(17),
         backgroundColor: 'rgba(122, 158, 127, 0.12)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: 'rgba(122, 158, 127, 0.2)',
         alignItems: 'center',
         justifyContent: 'center',
     },
     offsetDisplay: {
-        minWidth: 52,
+        minWidth: wpx(52),
         alignItems: 'center',
         justifyContent: 'center',
     },
     offsetText: {
-        fontSize: isSmallDevice ? 16 : 18,
+        fontSize: rfs(18),
         fontWeight: typography.fontWeight.bold,
         color: colors.text.grey,
     },
@@ -415,9 +415,9 @@ const styles = StyleSheet.create({
         color: '#E57373',
     },
     offsetUnit: {
-        fontSize: 10,
+        fontSize: rfs(10),
         color: colors.text.grey,
-        marginTop: -2,
+        marginTop: hpx(-2),
     },
 
     // ─── Summary Card ──────────────────────────────
@@ -426,7 +426,7 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.lg,
         padding: spacing.md,
         marginBottom: spacing.lg,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: 'rgba(122, 158, 127, 0.12)',
     },
     summaryHeader: {
@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
         marginBottom: spacing.sm,
     },
     summaryTitle: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         fontWeight: typography.fontWeight.semibold,
         color: colors.primary.darkSage,
         marginLeft: spacing.xs,
@@ -447,12 +447,12 @@ const styles = StyleSheet.create({
     },
     summaryChip: {
         backgroundColor: 'rgba(122, 158, 127, 0.15)',
-        paddingVertical: 4,
+        paddingVertical: hpx(4),
         paddingHorizontal: spacing.sm,
         borderRadius: borderRadius.md,
     },
     summaryChipText: {
-        fontSize: isSmallDevice ? 11 : 12,
+        fontSize: rfs(12),
         fontWeight: typography.fontWeight.medium,
         color: colors.primary.darkSage,
     },
@@ -469,7 +469,7 @@ const styles = StyleSheet.create({
         opacity: 0.5,
     },
     resetText: {
-        fontSize: isSmallDevice ? 14 : 15,
+        fontSize: rfs(15),
         fontWeight: typography.fontWeight.medium,
         color: '#E57373',
         marginLeft: spacing.xs,
@@ -489,7 +489,7 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(90, 122, 95, 0.3)',
     },
     saveButtonText: {
-        fontSize: isSmallDevice ? 15 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.semibold,
         color: '#FFFFFF',
     },
@@ -497,10 +497,10 @@ const styles = StyleSheet.create({
         color: 'rgba(255,255,255,0.5)',
     },
     disclaimer: {
-        fontSize: isSmallDevice ? 11 : 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
         textAlign: 'center',
-        lineHeight: 17,
+        lineHeight: rfs(17),
         paddingHorizontal: spacing.md,
     },
 });

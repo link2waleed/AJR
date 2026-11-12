@@ -5,6 +5,7 @@ import HomeGradient from '../../components/HomeGradient';
 import { colors, spacing, borderRadius, typography } from '../../theme';
 import FirebaseService from '../../services/FirebaseService';
 import { filterJihad } from '../../utils/textFilter';
+import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
 
 const DuaCollectionScreen = ({ navigation }) => {
@@ -146,9 +147,9 @@ const DuaCollectionScreen = ({ navigation }) => {
                         ) : filteredDuas.length === 0 ? (
                             <View style={styles.centerContainer}>
                                 <Ionicons name="heart-outline" size={64} color={colors.text.grey} />
-                                <Text style={styles.emptyTitle}>No Hadith Found</Text>
+                                <Text style={styles.emptyTitle}>No Hadiths Found</Text>
                                 <Text style={styles.emptySubtitle}>
-                                    {searchQuery ? 'No duas match your search' : 'Save duas from the Dashboard to see them here'}
+                                    {searchQuery ? 'No hadiths match your search' : 'Save hadiths from the Dashboard to see them here'}
                                 </Text>
                             </View>
                         ) : (
@@ -210,7 +211,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingHorizontal: spacing.lg,
         marginBottom: spacing.md,
-        gap: 10,
+        gap: wpx(10),
     },
     searchBar: {
         flex: 1,
@@ -219,22 +220,22 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(255,255,255,0.6)',
         borderRadius: borderRadius.lg,
         paddingHorizontal: spacing.md,
-        paddingVertical: 10,
-        gap: 8,
+        paddingVertical: hpx(10),
+        gap: wpx(8),
     },
     searchInput: {
         flex: 1,
-        fontSize: 14,
+        fontSize: rfs(14),
         color: colors.text.black,
     },
     filterButton: {
         backgroundColor: 'rgba(255,255,255,0.6)',
-        padding: 10,
+        padding: wpx(10),
         borderRadius: borderRadius.lg,
     },
     filterButtonActive: {
         backgroundColor: colors.primary.sage + '40', // light highlight
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: colors.primary.darkSage,
     },
     filterOptionsContainer: {
@@ -242,21 +243,21 @@ const styles = StyleSheet.create({
         marginBottom: spacing.md,
     },
     filterTitle: {
-        fontSize: 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
-        marginBottom: 8,
-        marginLeft: 4,
+        marginBottom: hpx(8),
+        marginLeft: wpx(4),
     },
     filterScrollView: {
         paddingRight: spacing.lg,
-        gap: 8,
+        gap: wpx(8),
     },
     filterChip: {
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderRadius: 20,
+        paddingHorizontal: wpx(16),
+        paddingVertical: hpx(8),
+        borderRadius: wpx(20),
         backgroundColor: 'rgba(255,255,255,0.6)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: 'rgba(0,0,0,0.05)',
     },
     filterChipActive: {
@@ -264,7 +265,7 @@ const styles = StyleSheet.create({
         borderColor: colors.primary.darkSage,
     },
     filterChipText: {
-        fontSize: 12,
+        fontSize: rfs(12),
         color: colors.text.black,
         fontWeight: '500',
     },
@@ -274,55 +275,55 @@ const styles = StyleSheet.create({
     },
     scrollContent: {
         paddingHorizontal: spacing.lg,
-        paddingBottom: 100,
+        paddingBottom: hpx(100),
     },
     categorySection: {
-        marginBottom: 20,
+        marginBottom: hpx(20),
     },
     cardHeader: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        marginBottom: 12,
+        marginBottom: hpx(12),
     },
     categoryTitle: {
-        fontSize: 14,
+        fontSize: rfs(14),
         fontWeight: 'bold',
         color: colors.text.black,
     },
     duaCard: {
         backgroundColor: 'rgba(255,255,255,0.4)',
-        borderRadius: 20,
-        padding: 16,
-        marginBottom: 12,
-        borderWidth: 1,
+        borderRadius: wpx(20),
+        padding: wpx(16),
+        marginBottom: hpx(12),
+        borderWidth: wpx(1),
         borderColor: 'rgba(255,255,255,0.3)',
     },
     arabicText: {
-        fontSize: 22,
+        fontSize: rfs(22),
         textAlign: 'center',
         color: colors.text.black,
         fontWeight: '600',
-        lineHeight: 38,
-        marginVertical: 10,
+        lineHeight: rfs(38),
+        marginVertical: hpx(10),
         fontFamily: 'Uthmanic',
     },
     transliterationBox: {
         backgroundColor: 'rgba(230, 235, 230, 0.6)', // Light greenish-grey bubble
-        borderRadius: 12,
-        padding: 12,
-        marginVertical: 8,
+        borderRadius: wpx(12),
+        padding: wpx(12),
+        marginVertical: hpx(8),
     },
     transliterationText: {
-        fontSize: 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
-        lineHeight: 18,
+        lineHeight: rfs(18),
         textAlign: 'left',
     },
     translationText: {
-        fontSize: 13,
+        fontSize: rfs(13),
         color: colors.text.black,
-        lineHeight: 18,
+        lineHeight: rfs(18),
         textAlign: 'left',
         opacity: 0.8,
     },
@@ -330,43 +331,43 @@ const styles = StyleSheet.create({
         flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
-        paddingTop: 100,
+        paddingTop: hpx(100),
         paddingHorizontal: spacing.lg,
     },
     loadingText: {
         marginTop: spacing.md,
-        fontSize: 16,
+        fontSize: rfs(16),
         color: colors.text.grey,
     },
     emptyTitle: {
-        fontSize: 20,
+        fontSize: rfs(20),
         fontWeight: 'bold',
         color: colors.text.black,
         marginTop: spacing.lg,
         marginBottom: spacing.xs,
     },
     emptySubtitle: {
-        fontSize: 14,
+        fontSize: rfs(14),
         color: colors.text.grey,
         textAlign: 'center',
         paddingHorizontal: spacing.xl,
     },
     bottomNav: {
         position: 'absolute',
-        bottom: 20,
+        bottom: hpx(20),
         left: spacing.lg,
         right: spacing.lg,
-        height: 70,
+        height: hpx(70),
         backgroundColor: '#FFFFFF',
-        borderRadius: 35,
+        borderRadius: wpx(35),
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-around',
         elevation: 5,
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
+        shadowOffset: { width: 0, height: hpx(2) },
         shadowOpacity: 0.1,
-        shadowRadius: 10,
+        shadowRadius: wpx(10),
     },
     navItem: {
         alignItems: 'center',
@@ -376,9 +377,9 @@ const styles = StyleSheet.create({
         // Active state
     },
     navLabel: {
-        fontSize: 10,
+        fontSize: rfs(10),
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     navLabelActive: {
         color: colors.primary.darkSage,

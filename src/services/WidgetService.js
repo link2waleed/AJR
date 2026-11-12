@@ -11,7 +11,7 @@
 import { Platform, NativeModules, AppState } from 'react-native';
 import FirebaseService from './FirebaseService';
 
-const APP_GROUP = 'group.com.my.AJR';
+const APP_GROUP = 'group.team886wd44fqb.ajr.app';
 const WIDGET_DATA_KEY = 'ajr_widget_data';
 
 // ── Circle Widget Caching (Quota Protection) ──
@@ -190,63 +190,55 @@ const WidgetService = {
                 try {
                     const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
                     const now = new Date();
-                    const formatter = new Intl.DateTimeFormat('en-US', {
-                        timeZone: timezone,
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        hour12: false,
-                    });
-                    const parts = formatter.formatToParts(now);
-                    const nowH = parseInt(parts.find(p => p.type === 'hour').value, 10);
-                    const nowM = parseInt(parts.find(p => p.type === 'minute').value, 10);
-                    const nowMinutes = nowH * 60 + nowM;
+                    const PrayerTimeService = require('./PrayerTimeService').default;
+                    const { buildDayInstants, projectInstantsToDay } = require('./prayer/time');
+                    // Fallback without location: anchor HH:MM to today once, then shift by whole days (DST-safe)
+                    const fallbackToday = buildDayInstants(prayerTimings, timezone, now);
+                    const StorageService = require('./StorageService').default;
+                    const location = await StorageService.getLocation();
+                    const hasLocation = Number.isFinite(location?.latitude) && Number.isFinite(location?.longitude);
+                    const settings = hasLocation
+                        ? await PrayerTimeService.getCalculationSettings(location.latitude, location.longitude).catch(() => null)
+                        : null;
 
-                    let schedule = [];
-                    // Create entries for today and tomorrow to ensure we always have the next few prayers
-                    for (let dayOffset = 0; dayOffset <= 1; dayOffset++) {
-                        PRAYERS.forEach(prayerName => {
-                            const timeStr = prayerTimings[prayerName];
-                            if (timeStr) {
-                                const [h, m] = timeStr.split(':').map(Number);
-                                let prayerMinutes = h * 60 + m;
-                                
-                                // Calculate exact target Date
-                                // If dayOffset is 0 but prayer already passed today, we push it to tomorrow
-                                let actualDayOffset = dayOffset;
-                                if (dayOffset === 0 && prayerMinutes <= nowMinutes) {
-                                    actualDayOffset = 1;
-                                } else if (dayOffset === 1 && prayerMinutes <= nowMinutes) {
-                                    actualDayOffset = 2;
-                                }
+                    // Exact instants for today and the next 7 days, so the widget
+                    // stays correct across midnight, DST changes and seasonal drift,
+                    // and always has a "next" prayer for 7 full days without the app.
+                    const schedule = [];
+                    for (let dayOffset = 0; dayOffset <= 7; dayOffset++) {
+                        const date = new Date();
+                        date.setHours(12, 0, 0, 0);
+                        date.setDate(date.getDate() + dayOffset);
 
-                                const diffMinutes = prayerMinutes - nowMinutes + (actualDayOffset * 24 * 60);
-                                const targetDate = new Date(Date.now() + diffMinutes * 60 * 1000);
-                                
-                                schedule.push({
-                                    name: prayerName,
-                                    timeString: timeStr,
-                                    targetDateString: targetDate.toISOString(),
-                                    targetDateMs: targetDate.getTime()
-                                });
-                            }
+                        let instants = null;
+                        let dayTimezone = timezone;
+                        if (hasLocation) {
+                            try {
+                                const day = await PrayerTimeService.getPrayerTimesForDate(
+                                    location.latitude, location.longitude, date, settings ? { settings } : {}
+                                );
+                                instants = day.instants;
+                                dayTimezone = day.timezone;
+                            } catch (e) { /* fall back below */ }
+                        }
+                        if (!instants) instants = projectInstantsToDay(fallbackToday, timezone, date);
+
+                        PRAYERS.forEach((prayerName) => {
+                            const at = instants[prayerName];
+                            if (!at || at.getTime() <= now.getTime()) return;
+                            schedule.push({
+                                name: prayerName,
+                                timeString: PrayerTimeService.formatHHMM(at, dayTimezone),
+                                targetDateString: at.toISOString(),
+                                targetDateMs: at.getTime(),
+                            });
                         });
                     }
-                    
-                    // Sort chronologically and deduplicate based on time
+
                     schedule.sort((a, b) => a.targetDateMs - b.targetDateMs);
-                    
-                    // Filter strictly future prayers
-                    schedule = schedule.filter(p => p.targetDateMs > now.getTime());
-                    
-                    // Remove duplicates (same prayer time on same day)
-                    const uniqueSchedule = [];
-                    const seenTimes = new Set();
-                    for (const item of schedule) {
-                        if (!seenTimes.has(item.targetDateString)) {
-                            seenTimes.add(item.targetDateString);
-                            uniqueSchedule.push(item);
-                        }
-                    }
+                    const uniqueSchedule = schedule.filter(
+                        (item, i) => i === 0 || item.targetDateString !== schedule[i - 1].targetDateString
+                    );
 
                     if (uniqueSchedule.length > 0) {
                         const next = uniqueSchedule[0];
@@ -403,20 +395,26 @@ const WidgetService = {
             let nextSalah = null;
             try {
                 const StorageService = require('./StorageService').default;
-                const fullData = await StorageService.getFullTimings();
-                if (fullData?.timings && fullData?.timezone) {
-                    prayerTimings = fullData.timings;
-                    timezone = fullData.timezone;
-                    
-                    const location = await StorageService.getLocation();
-                    if (location?.latitude && location?.longitude) {
-                        const PrayerTimeService = require('./PrayerTimeService').default;
-                        const prayerData = await PrayerTimeService.getCompletePrayerData(
-                            location.latitude, location.longitude
-                        );
-                        if (prayerData) {
-                            nextSalah = { name: prayerData.nextPrayer, timeString: prayerData.nextPrayerTime };
-                        }
+                const PrayerTimeService = require('./PrayerTimeService').default;
+                // Calculate fresh on the device (works offline, any day). The cache
+                // only holds today's times, so relying on it alone would blank the
+                // widget's schedule when this runs on a later day.
+                const location = await StorageService.getLocation();
+                if (location?.latitude && location?.longitude) {
+                    const prayerData = await PrayerTimeService.getCompletePrayerData(
+                        location.latitude, location.longitude
+                    );
+                    if (prayerData?.timings && prayerData?.timezone) {
+                        prayerTimings = prayerData.timings;
+                        timezone = prayerData.timezone;
+                        nextSalah = { name: prayerData.nextPrayer, timeString: prayerData.nextPrayerTime };
+                    }
+                }
+                if (!prayerTimings) {
+                    const fullData = await StorageService.getFullTimings();
+                    if (fullData?.timings && fullData?.timezone) {
+                        prayerTimings = fullData.timings;
+                        timezone = fullData.timezone;
                     }
                 }
             } catch (e) {

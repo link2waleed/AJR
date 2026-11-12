@@ -11,6 +11,7 @@ service cloud.firestore {
      *   - journals/{uid}
      *   - donations/{docId}
      *   - organizations/{docId}
+     *   - private/push   (FCM tokens, owner-only)
      */
 
     // Helper function to check if user is authenticated
@@ -28,6 +29,13 @@ service cloud.firestore {
       allow read: if isAuthenticated();
       allow write: if isOwner(uid);
       allow create: if isAuthenticated() && isOwner(uid);
+
+      // Private per-user data (push tokens). Owner-only: the root user document
+      // is readable by every signed-in user, so tokens must not live there.
+      // Cloud Functions read it with admin access.
+      match /private/{document=**} {
+        allow read, write: if isAuthenticated() && isOwner(uid);
+      }
 
       // Onboarding info subcollection - single document per user
       match /onboarding-info/{document=**} {
@@ -80,6 +88,12 @@ service cloud.firestore {
         allow create, update: if isAuthenticated()
           && request.resource.data.userId == request.auth.uid;
         allow delete: if isAuthenticated();
+      }
+
+      // Nudges subcollection - push notifications / activity feed
+      match /nudges/{docId} {
+        allow read: if isAuthenticated();
+        allow create: if isAuthenticated();
       }
     }
 

@@ -4,6 +4,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import HomeGradient from '../../components/HomeGradient';
 import RowItem from '../../components/RowItem';
 import { colors, spacing, typography, borderRadius } from '../../theme';
+import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
 
 // Icons matching the design
@@ -123,33 +124,33 @@ const styles = StyleSheet.create({
 
     listContent: {
         paddingHorizontal: spacing.lg,
-        paddingBottom: 100,
+        paddingBottom: hpx(100),
     },
     bottomTab: {
         position: 'absolute',
-        bottom: 20,
+        bottom: hpx(20),
         left: spacing.lg,
         right: spacing.lg,
-        height: 70,
+        height: hpx(70),
         backgroundColor: '#FFFFFF',
-        borderRadius: 35,
+        borderRadius: wpx(35),
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-around',
         elevation: 5,
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
+        shadowOffset: { width: 0, height: hpx(2) },
         shadowOpacity: 0.1,
-        shadowRadius: 10,
+        shadowRadius: wpx(10),
     },
     tabItem: {
         alignItems: 'center',
         justifyContent: 'center',
     },
     tabLabel: {
-        fontSize: 10,
+        fontSize: rfs(10),
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     tabLabelActive: {
         color: colors.primary.darkSage,

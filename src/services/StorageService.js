@@ -12,6 +12,10 @@ const STORAGE_KEYS = {
     DHIKR_OFFSETS: '@ajr_dhikr_offsets',
     SCHOOL_PREFERENCE: '@ajr_school_preference',
     PRAYER_ADJUSTMENTS: '@ajr_prayer_adjustments',
+    CALC_METHOD: '@ajr_calc_method',           // 'auto' or a key from services/prayer/methods.js
+    HIGH_LAT_RULE: '@ajr_high_latitude_rule',  // 'auto' | 'middleofthenight' | 'seventhofthenight' | 'twilightangle'
+    PRAYER_GEO: '@ajr_prayer_geo',             // reverse-geocode cache used to pick the method
+    PRAYER_SETTINGS_STAMP: '@ajr_prayer_settings_stamp', // { updatedAt, uid } of the last local change/sync
 };
 
 // Helper to create location hash for cache invalidation
@@ -73,6 +77,15 @@ const getTimezoneAbbr = (timezone) => {
     }
 };
 
+/** Device timezone — cached prayer times are invalid once it changes (travel). */
+const getDeviceTz = () => {
+    try {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    } catch (e) {
+        return 'UTC';
+    }
+};
+
 const StorageService = {
 
     saveLocation: async (latitude, longitude) => {
@@ -129,6 +142,7 @@ const StorageService = {
                 locationHash: createLocationHash(latitude, longitude),
                 timezone,
                 tzAbbr: getTimezoneAbbr(timezone),
+                deviceTz: getDeviceTz(),
             };
             await AsyncStorage.setItem(
                 STORAGE_KEYS.PRAYER_TIMES,
@@ -141,7 +155,14 @@ const StorageService = {
         }
     },
 
-    saveFullTimings: async (timings, date, timezone = 'UTC') => {
+    /**
+     * @param {Object} timings  { Fajr: "05:12", ... }
+     * @param {string} date     YYYY-MM-DD in `timezone`
+     * @param {string} timezone IANA timezone
+     * @param {Object} [extras] { instants, nextFajrAt, previousIshaAt, methodKey } — exact
+     *                          instants so consumers never re-derive them from HH:MM
+     */
+    saveFullTimings: async (timings, date, timezone = 'UTC', extras = {}) => {
         try {
             const tz = timezone || 'UTC';
             const data = {
@@ -149,6 +170,11 @@ const StorageService = {
                 date: date || getDateStringForTimezone(tz),
                 timezone: tz,
                 tzAbbr: getTimezoneAbbr(tz),
+                deviceTz: getDeviceTz(),
+                instants: extras.instants || null,
+                nextFajrAt: extras.nextFajrAt || null,
+                previousIshaAt: extras.previousIshaAt || null,
+                methodKey: extras.methodKey || null,
             };
             console.log(`StorageService: Saving full timings for ${data.date}, tz: ${tz} (${data.tzAbbr})`);
             await AsyncStorage.setItem(STORAGE_KEYS.FULL_TIMINGS, JSON.stringify(data));
@@ -181,10 +207,20 @@ const StorageService = {
                 return null;
             }
 
+            // Validate: device timezone must not have changed (user travelled)
+            if (data.deviceTz && data.deviceTz !== getDeviceTz()) {
+                console.log(`StorageService: Device timezone changed (${data.deviceTz} → ${getDeviceTz()}). Invalidating.`);
+                return null;
+            }
+
             console.log(`StorageService: Retrieved cached timings from ${data.date}, tz: ${timezone} (${currentTzAbbr})`);
             return {
                 timings: data.timings,
                 timezone,
+                instants: data.instants || null,
+                nextFajrAt: data.nextFajrAt || null,
+                previousIshaAt: data.previousIshaAt || null,
+                methodKey: data.methodKey || null,
             };
         } catch (error) {
             console.error('StorageService: Error getting full timings:', error);
@@ -218,6 +254,10 @@ const StorageService = {
                     console.log(`StorageService: DST change for ${timezone} - cached: ${prayerData.tzAbbr}, now: ${currentTzAbbr}`);
                     return null;
                 }
+            }
+
+            if (prayerData.deviceTz && prayerData.deviceTz !== getDeviceTz()) {
+                return null;
             }
 
             return prayerData;
@@ -351,15 +391,152 @@ const StorageService = {
     },
 
     /**
-     * Get school preference (defaults to 0 for Standard)
+     * Get the school preference the user explicitly chose.
+     * Returns null when never set — PrayerTimeService then uses the regional
+     * default (Hanafi in South/Central Asia, Standard elsewhere).
+     * Use PrayerTimeService.getCalculationSettings() for the effective value.
      */
     getSchoolPreference: async () => {
         try {
             const data = await AsyncStorage.getItem(STORAGE_KEYS.SCHOOL_PREFERENCE);
-            return data ? JSON.parse(data) : 0; // Default to Standard (Shafi)
+            if (data === null) return null;
+            const value = JSON.parse(data);
+            return value === 0 || value === 1 ? value : null;
         } catch (error) {
             console.error('StorageService: Error getting school preference:', error);
-            return 0; // Default to Standard (Shafi)
+            return null;
+        }
+    },
+
+    // ============ CALCULATION METHOD ============
+
+    /** 'auto' (default) or a method key from services/prayer/methods.js */
+    saveCalculationMethod: async (methodKey) => {
+        try {
+            await AsyncStorage.setItem(STORAGE_KEYS.CALC_METHOD, methodKey || 'auto');
+            return true;
+        } catch (error) {
+            console.error('StorageService: Error saving calculation method:', error);
+            return false;
+        }
+    },
+
+    getCalculationMethod: async () => {
+        try {
+            return (await AsyncStorage.getItem(STORAGE_KEYS.CALC_METHOD)) || 'auto';
+        } catch (error) {
+            console.error('StorageService: Error getting calculation method:', error);
+            return 'auto';
+        }
+    },
+
+    saveHighLatitudeRule: async (rule) => {
+        try {
+            await AsyncStorage.setItem(STORAGE_KEYS.HIGH_LAT_RULE, rule || 'auto');
+            return true;
+        } catch (error) {
+            console.error('StorageService: Error saving high latitude rule:', error);
+            return false;
+        }
+    },
+
+    getHighLatitudeRule: async () => {
+        try {
+            return (await AsyncStorage.getItem(STORAGE_KEYS.HIGH_LAT_RULE)) || 'auto';
+        } catch (error) {
+            console.error('StorageService: Error getting high latitude rule:', error);
+            return 'auto';
+        }
+    },
+
+    /** Reverse-geocode result for a location (~1 km), used to choose the method. */
+    savePrayerGeo: async (latitude, longitude, geo) => {
+        try {
+            await AsyncStorage.setItem(STORAGE_KEYS.PRAYER_GEO, JSON.stringify({
+                ...geo,
+                locationHash: createLocationHash(latitude, longitude),
+                savedAt: new Date().toISOString(),
+            }));
+            return true;
+        } catch (error) {
+            console.error('StorageService: Error saving prayer geo:', error);
+            return false;
+        }
+    },
+
+    /** @returns {{ city, country, isoCountryCode, sameLocation: boolean } | null} */
+    getPrayerGeo: async (latitude, longitude) => {
+        try {
+            const raw = await AsyncStorage.getItem(STORAGE_KEYS.PRAYER_GEO);
+            if (!raw) return null;
+            const data = JSON.parse(raw);
+            return { ...data, sameLocation: data.locationHash === createLocationHash(latitude, longitude) };
+        } catch (error) {
+            return null;
+        }
+    },
+
+    /** { updatedAt: ms, uid } describing the local prayer calculation settings, or null. */
+    getPrayerSettingsStamp: async () => {
+        try {
+            const raw = await AsyncStorage.getItem(STORAGE_KEYS.PRAYER_SETTINGS_STAMP);
+            return raw ? JSON.parse(raw) : null;
+        } catch (error) {
+            return null;
+        }
+    },
+
+    savePrayerSettingsStamp: async (stamp) => {
+        try {
+            await AsyncStorage.setItem(STORAGE_KEYS.PRAYER_SETTINGS_STAMP, JSON.stringify(stamp));
+            return true;
+        } catch (error) {
+            console.error('StorageService: Error saving prayer settings stamp:', error);
+            return false;
+        }
+    },
+
+    /** Raw saved prayer calculation preferences (school may be null = regional default). */
+    getPrayerCalculationPrefs: async () => {
+        const [school, method, highLatitudeRule, adjustments] = await Promise.all([
+            StorageService.getSchoolPreference(),
+            StorageService.getCalculationMethod(),
+            StorageService.getHighLatitudeRule(),
+            StorageService.getPrayerAdjustments(),
+        ]);
+        return { school, method, highLatitudeRule, adjustments };
+    },
+
+    /** Overwrite local prayer calculation preferences (e.g. restored from the account). */
+    setPrayerCalculationPrefs: async ({ school, method, highLatitudeRule, adjustments }) => {
+        try {
+            if (school === 0 || school === 1) {
+                await StorageService.saveSchoolPreference(school);
+            } else {
+                await AsyncStorage.removeItem(STORAGE_KEYS.SCHOOL_PREFERENCE);
+            }
+            await StorageService.saveCalculationMethod(method || 'auto');
+            await StorageService.saveHighLatitudeRule(highLatitudeRule || 'auto');
+            if (adjustments && typeof adjustments === 'object') {
+                await StorageService.savePrayerAdjustments(adjustments);
+            } else {
+                await StorageService.clearPrayerAdjustments();
+            }
+            return true;
+        } catch (error) {
+            console.error('StorageService: Error restoring prayer calculation prefs:', error);
+            return false;
+        }
+    },
+
+    /** Drop cached prayer times so the next read recalculates with new settings. */
+    invalidatePrayerCache: async () => {
+        try {
+            await AsyncStorage.multiRemove([STORAGE_KEYS.PRAYER_TIMES, STORAGE_KEYS.FULL_TIMINGS]);
+            return true;
+        } catch (error) {
+            console.error('StorageService: Error invalidating prayer cache:', error);
+            return false;
         }
     },
 
@@ -539,6 +716,64 @@ const StorageService = {
         } catch (error) {
             console.error('StorageService: Error getting user name:', error);
             return null;
+        }
+    },
+
+    // ============ RING REMINDERS ============
+
+    /**
+     * Store the date we last celebrated ring completion to avoid repeating
+     */
+    setRingsCelebratedToday: async (uid, dateString) => {
+        try {
+            if (!uid || !dateString) return false;
+            await AsyncStorage.setItem(`@ajr_rings_celebrated_${uid}`, dateString);
+            return true;
+        } catch (error) {
+            console.error('StorageService: Error saving rings celebrated date:', error);
+            return false;
+        }
+    },
+
+    /**
+     * Check if we have already celebrated ring completion today
+     */
+    hasRingsCelebratedToday: async (uid, dateString) => {
+        try {
+            if (!uid || !dateString) return false;
+            const data = await AsyncStorage.getItem(`@ajr_rings_celebrated_${uid}`);
+            return data === dateString;
+        } catch (error) {
+            console.error('StorageService: Error getting rings celebrated date:', error);
+            return false;
+        }
+    },
+
+    /**
+     * Store the date we last celebrated ring halfway completion to avoid repeating
+     */
+    setRingsHalfwayCelebratedToday: async (uid, dateString) => {
+        try {
+            if (!uid || !dateString) return false;
+            await AsyncStorage.setItem(`@ajr_rings_halfway_celebrated_${uid}`, dateString);
+            return true;
+        } catch (error) {
+            console.error('StorageService: Error saving rings halfway celebrated date:', error);
+            return false;
+        }
+    },
+
+    /**
+     * Check if we have already celebrated ring halfway completion today
+     */
+    hasRingsHalfwayCelebratedToday: async (uid, dateString) => {
+        try {
+            if (!uid || !dateString) return false;
+            const data = await AsyncStorage.getItem(`@ajr_rings_halfway_celebrated_${uid}`);
+            return data === dateString;
+        } catch (error) {
+            console.error('StorageService: Error getting rings halfway celebrated date:', error);
+            return false;
         }
     },
 };

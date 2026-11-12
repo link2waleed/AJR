@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, Image } from 'react-native';
 import { colors, spacing, borderRadius, typography, shadows } from '../theme';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const FeatureCard = ({
     id,
@@ -31,8 +32,8 @@ const styles = StyleSheet.create({
         marginBottom: spacing.sm,
     },
     iconContainer: {
-        width: 44,
-        height: 44,
+        width: wpx(44),
+        height: hpx(44),
         borderRadius: borderRadius.md,
         alignItems: 'center',
         justifyContent: 'center',

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
     View,
     Text,
@@ -14,52 +14,45 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, typography, spacing, borderRadius } from '../theme';
 import { useSubscription } from '../context/SubscriptionContext';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
 const horizontalPadding = isSmallDevice ? spacing.md : spacing.lg;
-
-// ── AJR+ Features ──────────────────────────────────────────────────────────
-const FEATURES = [
-    { icon: 'people-outline', text: 'Create unlimited circles' },
-    { icon: 'person-add-outline', text: 'Up to 25 members in each circle' },
-    { icon: 'analytics-outline', text: 'Priority access to insights' },
-];
 
 const SubscriptionScreen = ({ navigation, route }) => {
     const {
         offerings,
         purchasing,
         isProUser,
-        purchaseWeekly,
+        purchaseMonthly,
         purchaseYearly,
         restorePurchases,
         loading,
+        devBypass,
     } = useSubscription();
 
-    const [selectedPlan, setSelectedPlan] = useState('yearly'); // Default to yearly (best value)
+    const [selectedPlan, setSelectedPlan] = useState('yearly'); // Default to yearly (best value / free trial)
     const fromSettings = route?.params?.fromSettings;
-    const variant = route?.params?.variant;
-    const isCircleVariant = variant === 'circle';
-
-    const displayFeatures = FEATURES;
 
     // Get prices from RevenueCat offerings (fallback to static prices)
-    const weeklyPrice = offerings?.availablePackages?.find(
-        p => p.packageType === 'WEEKLY' || p.identifier === '$rc_weekly'
-    )?.product?.priceString || '$2.99';
+    const monthlyPrice = offerings?.availablePackages?.find(
+        p => p.packageType === 'MONTHLY' || p.identifier === '$rc_monthly'
+    )?.product?.priceString || '$7.99';
 
     const yearlyPrice = offerings?.availablePackages?.find(
         p => p.packageType === 'ANNUAL' || p.identifier === '$rc_annual'
-    )?.product?.priceString || '$31.99';
+    )?.product?.priceString || '$39.99';
 
-    // Calculate weekly equivalent for yearly
-    const yearlyWeeklyEquivalent = '$0.61';
+    // Calculate monthly equivalent for yearly
+    const yearlyMonthlyEquivalent = '$3.33';
+
+
 
     const handleSubscribe = async () => {
         let success;
-        if (selectedPlan === 'weekly') {
-            success = await purchaseWeekly();
+        if (selectedPlan === 'monthly') {
+            success = await purchaseMonthly();
         } else {
             success = await purchaseYearly();
         }
@@ -70,14 +63,6 @@ const SubscriptionScreen = ({ navigation, route }) => {
             } else {
                 navigation.navigate('FinalSetup');
             }
-        }
-    };
-
-    const handleSkip = () => {
-        if (fromSettings) {
-            navigation.goBack();
-        } else {
-            navigation.navigate('FinalSetup');
         }
     };
 
@@ -106,9 +91,9 @@ const SubscriptionScreen = ({ navigation, route }) => {
                     <View style={styles.activeIconWrapper}>
                         <Ionicons name="checkmark-circle" size={64} color={colors.primary.sage} />
                     </View>
-                    <Text style={styles.activeTitle}>AJR+ Active</Text>
+                    <Text style={styles.activeTitle}>AJR Premium Active</Text>
                     <Text style={styles.activeSubtitle}>
-                        You have full access to all premium features. JazakAllahu Khairan for your support!
+                        You have full access to AJR. JazakAllahu Khairan for your support!
                     </Text>
                     <TouchableOpacity
                         style={styles.manageButton}
@@ -130,58 +115,66 @@ const SubscriptionScreen = ({ navigation, route }) => {
 
     return (
         <View style={styles.container}>
-            {/* Back / Close Button */}
-            <TouchableOpacity
-                style={styles.backButton}
-                onPress={fromSettings ? () => navigation.goBack() : handleSkip}
-            >
-                <Ionicons
-                    name={fromSettings ? 'arrow-back' : 'close'}
-                    size={24}
-                    color={colors.text.black}
-                />
-            </TouchableOpacity>
+            {/* Back Button — only when accessed from settings */}
+            {fromSettings && (
+                <TouchableOpacity
+                    style={styles.backButton}
+                    onPress={() => navigation.goBack()}
+                >
+                    <Ionicons name="arrow-back" size={24} color={colors.text.black} />
+                </TouchableOpacity>
+            )}
+
+            {/* Close button — only visible in onboarding after subscription (from settings shows back arrow above) */}
+            {/* Hard paywall: no close/skip for non-subscribers */}
 
             <ScrollView
                 style={styles.scrollView}
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
             >
-                {/* AJR+ Badge */}
-                <View style={styles.badgeContainer}>
-                    <LinearGradient
-                        colors={['#C4A265', '#E8D5A8', '#C4A265']}
-                        start={{ x: 0, y: 0 }}
-                        end={{ x: 1, y: 1 }}
-                        style={styles.badge}
-                    >
-                        <Text style={styles.badgeText}>AJR+</Text>
-                    </LinearGradient>
-                </View>
-
-                {/* Title */}
-                <Text style={styles.title}>{isCircleVariant ? 'Grow Your Circles' : 'Elevate Your Journey'}</Text>
+                {/* Headline */}
+                <Text style={styles.title}>Nurture What{'\n'}Matters Most</Text>
                 <Text style={styles.subtitle}>
-                    {isCircleVariant
-                        ? 'You’ve reached your free limits. Upgrade to keep building, organizing, and growing your communities with ease.'
-                        : 'Unlock the full AJR experience with premium features designed to deepen your spiritual growth.'}
+                    Everything you need to stay consistent on your journey.
                 </Text>
 
-                {/* Features List */}
-                <View style={styles.featuresContainer}>
-                    {displayFeatures.map((feature, index) => (
-                        <View key={index} style={styles.featureRow}>
-                            <View style={styles.featureIconContainer}>
-                                <Ionicons name={feature.icon} size={20} color={colors.primary.sage} />
-                            </View>
-                            <Text style={styles.featureText}>{feature.text}</Text>
+                {/* Bullets */}
+                <View style={styles.bulletsContainer}>
+                    <View style={styles.bulletRow}>
+                        <View style={styles.bulletIconWrapper}>
+                            <Ionicons name="checkmark" size={24} color="#5B6D5A" />
                         </View>
-                    ))}
+                        <View style={styles.bulletTextWrapper}>
+                            <Text style={styles.bulletTitle}>Track Prayer, Quran, Dhikr, and Journaling</Text>
+                            <Text style={styles.bulletSub}>Stay mindful of your daily habits and growth.</Text>
+                        </View>
+                    </View>
+                    <View style={styles.bulletDivider} />
+                    <View style={styles.bulletRow}>
+                        <View style={styles.bulletIconWrapper}>
+                            <Ionicons name="disc-outline" size={24} color="#5B6D5A" />
+                        </View>
+                        <View style={styles.bulletTextWrapper}>
+                            <Text style={styles.bulletTitle}>Visual AJR Rings</Text>
+                            <Text style={styles.bulletSub}>Rings that reflect your progress and keep you motivated.</Text>
+                        </View>
+                    </View>
+                    <View style={styles.bulletDivider} />
+                    <View style={styles.bulletRow}>
+                        <View style={styles.bulletIconWrapper}>
+                            <Ionicons name="people-outline" size={24} color="#5B6D5A" />
+                        </View>
+                        <View style={styles.bulletTextWrapper}>
+                            <Text style={styles.bulletTitle}>Stay Connected with Friends and Family</Text>
+                            <Text style={styles.bulletSub}>Encourage one another through accountability and shared progress.</Text>
+                        </View>
+                    </View>
                 </View>
 
                 {/* Plan Cards */}
                 <View style={styles.plansContainer}>
-                    {/* Yearly Plan */}
+                    {/* Annual Plan */}
                     <TouchableOpacity
                         style={[
                             styles.planCard,
@@ -190,140 +183,141 @@ const SubscriptionScreen = ({ navigation, route }) => {
                         onPress={() => setSelectedPlan('yearly')}
                         activeOpacity={0.8}
                     >
-                        {/* Best Value Badge */}
-                        <View style={styles.bestValueBadge}>
-                            <Text style={styles.bestValueText}>SAVE 80%</Text>
-                        </View>
-
-                        <View style={styles.planRadio}>
-                            <View style={[
-                                styles.radioOuter,
-                                selectedPlan === 'yearly' && styles.radioOuterSelected,
-                            ]}>
-                                {selectedPlan === 'yearly' && <View style={styles.radioInner} />}
+                        {/* Label Row */}
+                        <View style={styles.planLabelRow}>
+                            <Text style={styles.planLabel}>3-DAY FREE TRIAL</Text>
+                            <View style={styles.bestValueBadge}>
+                                <Text style={styles.bestValueBadgeText}>BEST VALUE</Text>
                             </View>
                         </View>
 
-                        <View style={styles.planInfo}>
-                            <Text style={[
-                                styles.planName,
-                                selectedPlan === 'yearly' && styles.planNameSelected,
-                            ]}>
-                                Yearly
-                            </Text>
-                            <Text style={styles.planEquivalent}>
-                                {yearlyWeeklyEquivalent}/week
-                            </Text>
+
+
+                        <View style={styles.planPriceRow}>
+                            <Text style={[styles.planPrice, selectedPlan !== 'yearly' && styles.textMuted]}>{yearlyPrice}</Text>
+                            <Text style={styles.planPeriod}> /year</Text>
                         </View>
 
-                        <View style={styles.planPriceContainer}>
-                            <Text style={[
-                                styles.planPrice,
-                                selectedPlan === 'yearly' && styles.planPriceSelected,
-                            ]}>
-                                {yearlyPrice}
-                            </Text>
-                            <Text style={styles.planPeriod}>/year</Text>
-                        </View>
+                        <Text style={styles.planSubtext}>Only {yearlyMonthlyEquivalent}/month</Text>
                     </TouchableOpacity>
 
-                    {/* Weekly Plan */}
+                    {/* Monthly Plan */}
                     <TouchableOpacity
                         style={[
                             styles.planCard,
-                            selectedPlan === 'weekly' && styles.planCardSelected,
+                            selectedPlan === 'monthly' && styles.planCardSelected,
                         ]}
-                        onPress={() => setSelectedPlan('weekly')}
+                        onPress={() => setSelectedPlan('monthly')}
                         activeOpacity={0.8}
                     >
-                        <View style={styles.planRadio}>
-                            <View style={[
-                                styles.radioOuter,
-                                selectedPlan === 'weekly' && styles.radioOuterSelected,
-                            ]}>
-                                {selectedPlan === 'weekly' && <View style={styles.radioInner} />}
+                        <View style={styles.planLabelRow}>
+                            <Text style={styles.planTitle}>Monthly</Text>
+                        </View>
+
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', width: '100%' }}>
+                            <View style={[styles.planPriceRow, { flexShrink: 1, marginTop: 0 }]}>
+                                <Text 
+                                    style={[styles.planPrice, selectedPlan !== 'monthly' && styles.textMuted, { flexShrink: 1 }]}
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                >
+                                    {monthlyPrice}
+                                </Text>
+                                <Text style={styles.planPeriod}> /month</Text>
                             </View>
-                        </View>
 
-                        <View style={styles.planInfo}>
-                            <Text style={[
-                                styles.planName,
-                                selectedPlan === 'weekly' && styles.planNameSelected,
-                            ]}>
-                                Weekly
-                            </Text>
-                            <Text style={styles.planEquivalent}>
-                                Billed every week
-                            </Text>
-                        </View>
-
-                        <View style={styles.planPriceContainer}>
-                            <Text style={[
-                                styles.planPrice,
-                                selectedPlan === 'weekly' && styles.planPriceSelected,
-                            ]}>
-                                {weeklyPrice}
-                            </Text>
-                            <Text style={styles.planPeriod}>/week</Text>
+                            <View style={{ marginLeft: 8 }}>
+                                <Text style={styles.planSubtext}>Cancel anytime</Text>
+                            </View>
                         </View>
                     </TouchableOpacity>
                 </View>
 
-                {/* Subscribe Button */}
+                {/* CTA Button */}
                 <TouchableOpacity
-                    style={[styles.subscribeButton, purchasing && styles.subscribeButtonDisabled]}
+                    style={[styles.ctaButton, purchasing && styles.ctaButtonDisabled]}
                     onPress={handleSubscribe}
                     disabled={purchasing || loading}
                     activeOpacity={0.8}
                 >
-                    {purchasing ? (
-                        <ActivityIndicator size="small" color="#FFFFFF" />
+                    <View style={styles.ctaBackground}>
+                        {purchasing || loading ? (
+                            <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                            <Text style={styles.ctaText}>
+                                {selectedPlan === 'yearly' ? 'Start Free 3-Day Trial \u2192' : 'Subscribe \u2192'}
+                            </Text>
+                        )}
+                    </View>
+                </TouchableOpacity>
+
+                {/* Dynamic Trust Text */}
+                <View style={styles.trustTextContainer}>
+                    {selectedPlan === 'yearly' ? (
+                        <>
+                            <Text style={styles.trustTextBold}>No payment today.</Text>
+                            <Text style={styles.trustTextLight}>
+                                Try AJR free for 3 days, then {yearlyPrice}/year.
+                            </Text>
+                        </>
                     ) : (
                         <>
-                            <Text style={styles.subscribeButtonText}>
-                                Subscribe to AJR+
+                            <Text style={styles.trustTextBold}>Cancel anytime.</Text>
+                            <Text style={styles.trustTextLight}>
+                                {monthlyPrice}/month billed immediately.
                             </Text>
-                            <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
                         </>
                     )}
-                </TouchableOpacity>
+                </View>
 
-                {/* Restore Purchases */}
-                <TouchableOpacity
-                    style={styles.restoreButton}
-                    onPress={handleRestore}
-                    disabled={purchasing}
-                >
-                    <Text style={styles.restoreText}>Restore Purchases</Text>
-                </TouchableOpacity>
+                {/* Cancel anytime · Manage in Settings */}
+                <View style={styles.manageRow}>
+                    <Ionicons name="lock-closed" size={14} color="#9E9E9E" />
+                    <Text style={styles.manageText}> Cancel anytime · Manage in Settings</Text>
+                </View>
 
-                {/* Skip (only in onboarding and limits) */}
-                {!fromSettings && (
+                {/* Restore Purchases & Referral Code */}
+                <View style={styles.bottomLinksRow}>
                     <TouchableOpacity
-                        style={styles.skipButton}
-                        onPress={handleSkip}
+                        onPress={handleRestore}
+                        disabled={purchasing}
                     >
-                        <Text style={styles.skipText}>{isCircleVariant ? 'Continue with 1 Circle' : 'Continue with free plan'}</Text>
+                        <Text style={styles.bottomLinkText}>Restore Purchases</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        onPress={() => navigation.navigate('RedeemCode', { fromSettings })}
+                    >
+                        <Text style={styles.bottomLinkText}>Referral Code</Text>
+                    </TouchableOpacity>
+                </View>
+
+                {/* Developer Bypass (Only visible in Development) */}
+                {__DEV__ && (
+                    <TouchableOpacity
+                        style={{ padding: 12, backgroundColor: 'rgba(255,0,0,0.1)', borderRadius: 8, alignItems: 'center' }}
+                        onPress={() => {
+                            devBypass();
+                            if (fromSettings) {
+                                navigation.goBack();
+                            } else {
+                                navigation.navigate('FinalSetup');
+                            }
+                        }}
+                    >
+                        <Text style={[styles.bottomLinkText, { color: 'red', fontWeight: 'bold' }]}>
+                            Developer: Bypass Paywall
+                        </Text>
                     </TouchableOpacity>
                 )}
 
-                {/* Referral Link */}
-                {/* <TouchableOpacity
-                    style={styles.referralButton}
-                    onPress={() => navigation.navigate('RedeemCode')}
-                >
-                    <Text style={styles.referralText}>Got a referral code?</Text>
-                </TouchableOpacity> */}
-
-                {/* Legal Links */}
+                {/* Legal */}
                 <View style={styles.legalContainer}>
-                    <Text style={styles.legalText}>
-                        {isCircleVariant
-                            ? 'Small consistent actions are beloved.'
-                            : Platform.OS === 'ios'
-                                ? 'Payment will be charged to your Apple ID account. Subscription automatically renews unless cancelled at least 24 hours before the end of the current period.'
-                                : 'Payment will be charged to your Google Play account. Subscription automatically renews unless cancelled at least 24 hours before the end of the current period.'}
-                    </Text>
+                    {/* <Text style={styles.legalText}>
+                        {Platform.OS === 'ios'
+                            ? 'Payment will be charged to your Apple ID account. Subscription automatically renews unless cancelled at least 24 hours before the end of the current period.'
+                            : 'Payment will be charged to your Google Play account. Subscription automatically renews unless cancelled at least 24 hours before the end of the current period.'}
+                    </Text> */}
                     <View style={styles.legalLinks}>
                         <TouchableOpacity
                             onPress={() => Linking.openURL('https://ajrapp.com/terms-of-services')}
@@ -348,7 +342,7 @@ const SubscriptionScreen = ({ navigation, route }) => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: colors.primary.light,
+        backgroundColor: '#EFEEE6', // Warm cream/beige background
     },
     backButton: {
         position: 'absolute',
@@ -364,7 +358,7 @@ const styles = StyleSheet.create({
         flexGrow: 1,
         alignItems: 'center',
         paddingHorizontal: horizontalPadding,
-        paddingTop: screenHeight * 0.1,
+        paddingTop: screenHeight * 0.08,
         paddingBottom: spacing.xxl,
     },
 
@@ -376,25 +370,25 @@ const styles = StyleSheet.create({
         paddingHorizontal: spacing.xl,
     },
     activeIconWrapper: {
-        width: 100,
-        height: 100,
-        borderRadius: 50,
+        width: wpx(100),
+        height: hpx(100),
+        borderRadius: wpx(50),
         backgroundColor: 'rgba(122, 158, 127, 0.12)',
         justifyContent: 'center',
         alignItems: 'center',
         marginBottom: spacing.lg,
     },
     activeTitle: {
-        fontSize: 28,
+        fontSize: rfs(28),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         marginBottom: spacing.sm,
     },
     activeSubtitle: {
-        fontSize: 16,
+        fontSize: rfs(16),
         color: colors.text.grey,
         textAlign: 'center',
-        lineHeight: 24,
+        lineHeight: rfs(24),
         marginBottom: spacing.xl,
     },
     manageButton: {
@@ -406,217 +400,222 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.lg,
     },
     manageButtonText: {
-        fontSize: 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.primary.sage,
         marginRight: spacing.sm,
     },
 
-    // ── Badge ──
-    badgeContainer: {
-        marginBottom: spacing.lg,
-    },
-    badge: {
-        paddingVertical: spacing.sm,
-        paddingHorizontal: spacing.xl + spacing.sm,
-        borderRadius: borderRadius.xl,
-    },
-    badgeText: {
-        fontSize: isSmallDevice ? 22 : 26,
-        fontWeight: typography.fontWeight.bold,
-        color: '#FFFFFF',
-        letterSpacing: 2,
-        textShadowColor: 'rgba(0,0,0,0.15)',
-        textShadowOffset: { width: 0, height: 1 },
-        textShadowRadius: 2,
-    },
-
     // ── Title ──
     title: {
-        fontSize: isSmallDevice ? 24 : 28,
-        fontWeight: typography.fontWeight.semibold,
-        color: colors.text.black,
+        fontSize: rfs(36),
+        fontFamily: 'LibreBaskerville_700Bold',
+        color: '#1A1A1A',
         textAlign: 'center',
-        marginBottom: spacing.sm,
+        marginBottom: spacing.xs,
+        letterSpacing: rfs(-0.5),
+        lineHeight: rfs(40),
     },
     subtitle: {
-        fontSize: isSmallDevice ? 14 : 15,
-        color: colors.text.grey,
+        fontSize: rfs(16),
+        fontFamily: 'Jost_400Regular',
+        color: '#8A8A8A',
         textAlign: 'center',
-        lineHeight: 22,
-        paddingHorizontal: spacing.sm,
-        marginBottom: spacing.lg,
+        lineHeight: rfs(24),
+        paddingHorizontal: spacing.md,
+        marginBottom: spacing.xl,
     },
 
-    // ── Features ──
-    featuresContainer: {
+    // ── Bullets ──
+    bulletsContainer: {
         width: '100%',
-        backgroundColor: 'rgba(255,255,255,0.6)',
-        borderRadius: borderRadius.lg,
-        borderWidth: 1,
-        borderColor: 'rgba(255,255,255,0.8)',
-        padding: spacing.md,
-        marginBottom: spacing.lg,
+        marginBottom: spacing.xl,
     },
-    featureRow: {
+    bulletRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: spacing.sm,
+        paddingVertical: spacing.md,
     },
-    featureIconContainer: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        backgroundColor: 'rgba(122, 158, 127, 0.12)',
+    bulletIconWrapper: {
+        width: wpx(48),
+        height: hpx(48),
+        borderRadius: wpx(24),
+        backgroundColor: '#E6ECE5',
         justifyContent: 'center',
         alignItems: 'center',
         marginRight: spacing.md,
     },
-    featureText: {
-        fontSize: isSmallDevice ? 14 : 15,
-        color: colors.text.black,
+    bulletTextWrapper: {
         flex: 1,
+    },
+    bulletTitle: {
+        fontSize: rfs(16),
+        fontFamily: 'Jost_500Medium',
+        color: '#1A1A1A',
+        marginBottom: hpx(4),
+    },
+    bulletSub: {
+        fontSize: rfs(13),
+        fontFamily: 'Jost_300Light',
+        color: '#8A8A8A',
+        lineHeight: rfs(18),
+    },
+    bulletDivider: {
+        height: hpx(1),
+        backgroundColor: '#E8E4DC',
+        width: '100%',
     },
 
     // ── Plans ──
     plansContainer: {
         width: '100%',
-        marginBottom: spacing.md,
+        marginBottom: spacing.xl,
     },
     planCard: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: 'rgba(255,255,255,0.6)',
-        borderRadius: borderRadius.lg,
-        borderWidth: 1.5,
-        borderColor: 'rgba(224,224,224,0.6)',
-        padding: spacing.md,
-        marginBottom: spacing.sm,
+        backgroundColor: '#FFFFFF',
+        borderRadius: wpx(16),
+        borderWidth: wpx(1.5),
+        borderColor: '#E8E4DC',
+        paddingHorizontal: spacing.lg,
+        paddingVertical: spacing.md,
+        marginBottom: spacing.md,
         position: 'relative',
         overflow: 'hidden',
     },
+    textMuted: {
+        color: '#C2C2C2',
+    },
     planCardSelected: {
-        borderColor: colors.primary.sage,
-        backgroundColor: 'rgba(122, 158, 127, 0.06)',
+        borderColor: '#5B6D5A',
+        borderWidth: wpx(1.5),
+        backgroundColor: '#FFFFFF',
     },
-    bestValueBadge: {
-        position: 'absolute',
-        top: 0,
-        right: 0,
-        backgroundColor: '#C4A265',
-        paddingVertical: 3,
-        paddingHorizontal: spacing.sm,
-        borderBottomLeftRadius: borderRadius.md,
-    },
-    bestValueText: {
-        fontSize: 10,
-        fontWeight: typography.fontWeight.bold,
-        color: '#FFFFFF',
-        letterSpacing: 0.5,
-    },
-    planRadio: {
-        marginRight: spacing.md,
-    },
-    radioOuter: {
-        width: 22,
-        height: 22,
-        borderRadius: 11,
-        borderWidth: 2,
-        borderColor: '#D0D0D0',
-        justifyContent: 'center',
+    planLabelRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
         alignItems: 'center',
+        marginBottom: hpx(4),
     },
-    radioOuterSelected: {
-        borderColor: colors.primary.sage,
+    planLabel: {
+        fontSize: rfs(11),
+        fontFamily: 'Jost_500Medium',
+        color: '#8A8A8A',
+        letterSpacing: rfs(1),
     },
-    radioInner: {
-        width: 12,
-        height: 12,
-        borderRadius: 6,
-        backgroundColor: colors.primary.sage,
+    planLabelMuted: {
+        color: '#9E9E9E',
     },
-    planInfo: {
-        flex: 1,
+    planTitle: {
+        fontSize: rfs(18),
+        fontFamily: 'LibreBaskerville_700Bold',
+        color: '#1A1A1A',
+        marginBottom: hpx(4),
     },
-    planName: {
-        fontSize: isSmallDevice ? 16 : 17,
-        fontWeight: typography.fontWeight.semibold,
-        color: colors.text.black,
+    planPriceRow: {
+        flexDirection: 'row',
+        alignItems: 'baseline',
+        marginTop: hpx(4),
     },
-    planNameSelected: {
-        color: colors.primary.darkSage,
-    },
-    planEquivalent: {
-        fontSize: isSmallDevice ? 12 : 13,
-        color: colors.text.grey,
-        marginTop: 2,
-    },
-    planPriceContainer: {
-        alignItems: 'flex-end',
+    planPriceRowRight: {
+        position: 'absolute',
+        right: spacing.lg,
+        bottom: spacing.md + 4,
     },
     planPrice: {
-        fontSize: isSmallDevice ? 18 : 20,
-        fontWeight: typography.fontWeight.bold,
-        color: colors.text.black,
-    },
-    planPriceSelected: {
-        color: colors.primary.darkSage,
+        fontSize: rfs(26),
+        fontFamily: 'LibreBaskerville_700Bold',
+        color: '#1A1A1A',
     },
     planPeriod: {
-        fontSize: 12,
-        color: colors.text.grey,
+        fontSize: rfs(14),
+        fontFamily: 'Jost_400Regular',
+        color: '#9E9E9E',
+    },
+    planSubtext: {
+        fontSize: rfs(13),
+        fontFamily: 'Jost_400Regular',
+        color: '#9E9E9E',
+    },
+    bestValueBadge: {
+        backgroundColor: '#5B6D5A',
+        paddingVertical: hpx(4),
+        paddingHorizontal: wpx(8),
+        borderRadius: wpx(4),
+    },
+    bestValueBadgeText: {
+        fontSize: rfs(10),
+        fontFamily: 'Jost_500Medium',
+        color: '#FFFFFF',
+        letterSpacing: rfs(0.5),
     },
 
-    // ── Subscribe Button ──
-    subscribeButton: {
+    // ── CTA Button ──
+    ctaButton: {
+        width: '100%',
+        borderRadius: wpx(14),
+        overflow: 'hidden',
+        marginBottom: spacing.md,
+    },
+    ctaButtonDisabled: {
+        opacity: 0.7,
+    },
+    ctaBackground: {
+        paddingVertical: spacing.md + 4,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: wpx(14),
+        backgroundColor: '#5B6D5A',
+    },
+    ctaText: {
+        fontSize: rfs(18),
+        fontFamily: 'Jost_500Medium',
+        color: '#FFFFFF',
+        letterSpacing: rfs(0.3),
+    },
+
+    // ── Trust Text ──
+    trustTextContainer: {
+        alignItems: 'center',
+        marginBottom: spacing.lg,
+    },
+    trustTextBold: {
+        fontSize: rfs(15),
+        fontFamily: 'Jost_500Medium',
+        color: '#1A1A1A',
+        marginBottom: hpx(2),
+    },
+    trustTextLight: {
+        fontSize: rfs(13),
+        fontFamily: 'Jost_300Light',
+        color: '#9E9E9E',
+        marginTop: hpx(2)
+    },
+
+    // ── Manage Row ──
+    manageRow: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: colors.primary.sage,
-        borderRadius: borderRadius.lg,
-        paddingVertical: spacing.md + 4,
-        paddingHorizontal: spacing.xl,
-        width: '100%',
-        marginBottom: spacing.sm,
+        marginBottom: spacing.xl,
     },
-    subscribeButtonDisabled: {
-        opacity: 0.7,
-    },
-    subscribeButtonText: {
-        fontSize: isSmallDevice ? 16 : 17,
-        fontWeight: typography.fontWeight.medium,
-        color: '#FFFFFF',
-        marginRight: spacing.sm,
+    manageText: {
+        fontSize: rfs(12),
+        fontFamily: 'Jost_400Regular',
+        color: '#9E9E9E',
     },
 
-    // ── Restore & Skip ──
-    restoreButton: {
-        paddingVertical: spacing.sm,
-        marginBottom: spacing.xs,
-    },
-    restoreText: {
-        fontSize: isSmallDevice ? 14 : 15,
-        color: colors.primary.sage,
-        fontWeight: typography.fontWeight.medium,
-    },
-    skipButton: {
-        paddingVertical: spacing.sm,
+    // ── Bottom Links ──
+    bottomLinksRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        width: '100%',
+        paddingHorizontal: spacing.sm,
         marginBottom: spacing.sm,
     },
-    skipText: {
-        fontSize: isSmallDevice ? 14 : 15,
-        color: colors.text.grey,
-        textDecorationLine: 'underline',
-    },
-    referralButton: {
-        paddingVertical: spacing.sm,
-        marginBottom: spacing.xs,
-    },
-    referralText: {
-        fontSize: isSmallDevice ? 14 : 15,
-        color: colors.text.dark,
-        fontWeight: typography.fontWeight.medium,
-        textDecorationLine: 'underline',
+    bottomLinkText: {
+        fontSize: rfs(14),
+        color: '#6B6B6B',
+        fontWeight: '500',
     },
 
     // ── Legal ──
@@ -625,10 +624,10 @@ const styles = StyleSheet.create({
         paddingTop: spacing.sm,
     },
     legalText: {
-        fontSize: 11,
+        fontSize: rfs(11),
         color: colors.text.grey,
         textAlign: 'center',
-        lineHeight: 16,
+        lineHeight: rfs(16),
         marginBottom: spacing.sm,
     },
     legalLinks: {
@@ -637,12 +636,12 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     legalLink: {
-        fontSize: 12,
+        fontSize: rfs(12),
         color: colors.primary.sage,
         fontWeight: typography.fontWeight.medium,
     },
     legalSeparator: {
-        fontSize: 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
         marginHorizontal: spacing.sm,
     },

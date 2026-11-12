@@ -22,10 +22,19 @@ const ENTITLEMENT_ID = 'ajr_plus';
 // Product identifiers — must match store configuration & RevenueCat
 // iOS: com.my.ajr.weekly / com.my.ajr.annually
 // Android: com.my.ajr.weekly:wk299 / com.my.ajr.annually:an3199
-const PRODUCT_IDS = {
-    weekly: 'com.my.ajr.weekly',
-    yearly: 'com.my.ajr.annually',
-};
+const PRODUCT_IDS = Platform.select({
+    ios: {
+        weekly: 'com.my.AJR.ajrplus.weekly',
+        monthly: 'com.my.AJR.ajrplus.new_monthly',
+        yearly: 'com.my.AJR.ajrplus.annually',
+    },
+    android: {
+        weekly: 'com.my.ajr.weekly:wk299',
+        monthly: 'com.my.ajr.monthly:monthly01',
+        yearly: 'com.my.AJR.ajrplus.annually:an3199',
+    }
+});
+
 class RevenueCatService {
     _initialized = false;
 

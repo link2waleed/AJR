@@ -45,6 +45,7 @@ import {
     PrayerTimesScreen,
     NotificationsScreen,
     PrayerAdjustmentsScreen,
+    PrayerMethodScreen,
     JoinCircleScreen,
 } from '../screens';
 
@@ -163,6 +164,7 @@ const AppNavigator = () => {
                 <Stack.Screen name="PrayerTimes" component={PrayerTimesScreen} />
                 <Stack.Screen name="Notifications" component={NotificationsScreen} />
                 <Stack.Screen name="PrayerAdjustments" component={PrayerAdjustmentsScreen} />
+                <Stack.Screen name="PrayerMethod" component={PrayerMethodScreen} />
             </Stack.Navigator>
         </NavigationContainer>
     );

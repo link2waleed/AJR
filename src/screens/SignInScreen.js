@@ -12,6 +12,7 @@ import {
     Alert,
     ActivityIndicator,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
     GradientBackground,
     Button,
@@ -25,6 +26,7 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { SocialButton } from '../components';
 import FirebaseService from '../services/FirebaseService';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -34,12 +36,13 @@ const isMediumDevice = screenWidth >= 375 && screenWidth < 414;
 const isLargeDevice = screenWidth >= 414;
 
 // Responsive values
-const logoSize = isSmallDevice ? 110 : isMediumDevice ? 120 : 140;
-const titleSize = isSmallDevice ? 21 : isMediumDevice ? 23 : 25;
-const horizontalPadding = isSmallDevice ? spacing.md : spacing.lg;
+const logoSize = wpx(140);
+const titleSize = rfs(25);
+const horizontalPadding = spacing.lg;
 const topPadding = screenHeight < 700 ? spacing.xl : spacing.xxl;
 
 const SignInScreen = ({ navigation }) => {
+    const insets = useSafeAreaInsets();
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [rememberMe, setRememberMe] = useState(false);
@@ -53,6 +56,41 @@ const SignInScreen = ({ navigation }) => {
             scopes: ['profile', 'email'],
         });
     }, []);
+
+    const checkSubscriptionAndNavigate = async (uid, userData, userCredential) => {
+        try {
+            const RevenueCatService = require('../services/RevenueCatService').default;
+            await RevenueCatService.initialize();
+            await RevenueCatService.identifyUser(uid).catch(() => {});
+            const hasSub = await RevenueCatService.checkProAccess();
+            
+            let isFirebasePro = false;
+            if (userData?.isProUser) {
+                isFirebasePro = true;
+            }
+            
+            let isGrandfathered = false;
+            try {
+                const cutoffDate = new Date('2026-07-01T00:00:00Z');
+                const currentUser = userCredential?.user || auth().currentUser;
+                const creationTime = new Date(currentUser.metadata.creationTime);
+                if (creationTime < cutoffDate) {
+                    isGrandfathered = true;
+                }
+            } catch (e) {
+                console.warn('Error checking grandfather status:', e);
+            }
+            
+            if (hasSub || isFirebasePro || isGrandfathered) {
+                navigation.reset({ index: 0, routes: [{ name: 'MainApp' }] });
+            } else {
+                navigation.reset({ index: 0, routes: [{ name: 'Subscription' }] });
+            }
+        } catch (subErr) {
+            console.warn('[Auth] Subscription check failed, defaulting to paywall:', subErr.message);
+            navigation.reset({ index: 0, routes: [{ name: 'Subscription' }] });
+        }
+    };
 
     const navigateAfterAuth = async (userCredential = null) => {
         try {
@@ -68,22 +106,19 @@ const SignInScreen = ({ navigation }) => {
             const uid = userCredential?.user?.uid || auth().currentUser?.uid;
             
             const isCompletedLocally = await StorageService.getOnboardingCompleted(uid);
+            let userData = null;
+
             if (isCompletedLocally) {
-                navigation.reset({
-                    index: 0,
-                    routes: [{ name: 'MainApp' }],
-                });
+                userData = await FirebaseService.getUserRootData().catch(() => null);
+                await checkSubscriptionAndNavigate(uid, userData, userCredential);
                 return;
             }
 
-            const userData = await FirebaseService.getUserRootData();
-            if (userData['onboarding-process'] === false) {
-                // Onboarding complete – save locally and go to main app
+            userData = await FirebaseService.getUserRootData();
+            if (userData && userData['onboarding-process'] === false) {
+                // Onboarding complete – save locally and check paywall
                 await StorageService.setOnboardingCompleted(uid, true);
-                navigation.reset({
-                    index: 0,
-                    routes: [{ name: 'MainApp' }],
-                });
+                await checkSubscriptionAndNavigate(uid, userData, userCredential);
             } else {
                 // Onboarding not finished or missing – resume from Name screen
                 navigation.reset({
@@ -243,7 +278,7 @@ const SignInScreen = ({ navigation }) => {
     return (
         <GradientBackground>
             <KeyboardAvoidingView
-                style={styles.container}
+                style={[styles.container, { paddingTop: insets.top }]}
                 behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                 keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
             >
@@ -369,7 +404,7 @@ const styles = StyleSheet.create({
         marginBottom: spacing.lg,
     },
     label: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.primary,
         marginBottom: spacing.xs,
@@ -385,7 +420,7 @@ const styles = StyleSheet.create({
     },
     forgotPassword: {
         color: '#FF5A68',
-        fontSize: isSmallDevice ? 11 : 14,
+        fontSize: rfs(14),
         fontWeight: typography.fontWeight.medium,
         flexShrink: 0,
     },
@@ -399,13 +434,13 @@ const styles = StyleSheet.create({
     },
     dividerLine: {
         flex: 1,
-        height: 1,
+        height: hpx(1),
         backgroundColor: colors.text.muted,
     },
     dividerText: {
         marginHorizontal: spacing.md,
         color: colors.text.muted,
-        fontSize: isSmallDevice ? 12 : 14,
+        fontSize: rfs(14),
     },
     socialButton: {
         marginBottom: spacing.sm,
@@ -418,11 +453,11 @@ const styles = StyleSheet.create({
     },
     linkText: {
         color: colors.text.primary,
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
     },
     linkAction: {
         color: colors.text.primary,
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         fontWeight: typography.fontWeight.bold,
     },
     loadingOverlay: {

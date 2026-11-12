@@ -1,6 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import PrayerTimeService from './PrayerTimeService';
+import { buildDayInstants, projectInstantsToDay } from './prayer/time';
 import StorageService from './StorageService';
 import FirebaseService from './FirebaseService';
 import messaging from '@react-native-firebase/messaging';
@@ -12,10 +13,13 @@ const ANDROID_SOUND = 'azan_android.mp3';
 const IOS_SOUND = 'azan_ios.wav';
 
 // ─── Android Notification Channels ───────────────────────────────────────────
-// IMPORTANT: Android does NOT allow modifying a channel's sound after creation.
-// Bumping the version suffix (e.g. v4 → v5) forces a fresh channel with the
-// correct sound.  Old channels are deleted in setupChannels().
-const CHANNEL_VERSION = 'v5';
+// IMPORTANT: Android does NOT allow modifying a channel's sound after creation,
+// and deleting + recreating a channel with the SAME id restores its old
+// settings (sound included). The only way to change a sound is a new id, so
+// bump the version suffix whenever a channel's sound changes.
+//   v6: "beep" and reminders use the system notification sound (v5 "beep"
+//       played the full athan file).
+const CHANNEL_VERSION = 'v6';
 
 const CHANNELS = {
     athan: {
@@ -32,7 +36,7 @@ const CHANNELS = {
         name: 'Prayer Beep',
         description: 'Short beep notification for prayer',
         importance: Notifications.AndroidImportance.HIGH,
-        sound: ANDROID_SOUND,
+        sound: undefined, // system notification sound — never the athan
         vibrationPattern: [0, 150],
         enableVibrate: true,
     },
@@ -67,6 +71,8 @@ const CHANNELS = {
 
 // Previous channel IDs that should be cleaned up
 const OLD_CHANNEL_IDS = [
+    'ajr_athan_v5', 'ajr_beep_v5', 'ajr_vibration_v5', 'ajr_silent_v5', 'ajr_alerts_v5',
+    'ajr_athan', 'ajr_beep', 'ajr_vibration', 'ajr_silent',
     'ajr_athan_v4', 'ajr_beep_v4', 'ajr_vibration_v4', 'ajr_silent_v4', 'ajr_alerts_v4',
     'ajr_athan_v3', 'ajr_beep_v3', 'ajr_vibration_v3', 'ajr_silent_v3', 'ajr_alerts_v3',
 ];
@@ -96,6 +102,7 @@ Notifications.setNotificationHandler({
 
 // ─── NotificationService ──────────────────────────────────────────────────────
 const NotificationService = {
+    _ringReminderLock: Promise.resolve(),
 
     /**
      * Register for push notifications and save the token to Firestore.
@@ -120,6 +127,8 @@ const NotificationService = {
                 return null;
             }
 
+
+
             // Get the native FCM token
             const token = await messaging().getToken();
 
@@ -129,11 +138,53 @@ const NotificationService = {
                 return token;
             }
         } catch (err) {
-            console.error('[NOTIFICATION] registerForPushNotifications error:', err);
+            // Ignore the APNS token error on iOS simulators so it doesn't show a red screen
+            if (err.message && err.message.includes('No APNS token specified')) {
+                console.log('[NOTIFICATION] Skipping FCM token fetch on Simulator without APNS support.');
+            } else {
+                console.error('[NOTIFICATION] registerForPushNotifications error:', err);
+            }
         }
         return null;
     },
 
+
+    /**
+     * Keep this device's FCM token saved on the signed-in user, so circle
+     * nudges and join requests reach it:
+     *  - on every sign-in (and on launch once auth is restored)
+     *  - whenever Firebase rotates the token
+     * Call once at app start; returns a cleanup function.
+     */
+    startPushTokenSync() {
+        const auth = require('@react-native-firebase/auth').default;
+        const unsubscribeAuth = auth().onAuthStateChanged((user) => {
+            if (user) this.registerForPushNotifications();
+        });
+        let unsubscribeRefresh = () => {};
+        try {
+            unsubscribeRefresh = messaging().onTokenRefresh((token) => {
+                console.log('[NOTIFICATION] FCM token refreshed');
+                FirebaseService.saveFCMToken(token);
+            });
+        } catch (err) {
+            console.warn('[NOTIFICATION] onTokenRefresh unavailable:', err?.message);
+        }
+        return () => {
+            unsubscribeAuth();
+            unsubscribeRefresh();
+        };
+    },
+
+    /** Remove this device's token from the account (call before signing out). */
+    async unregisterPushToken() {
+        try {
+            const token = await messaging().getToken();
+            if (token) await FirebaseService.removeFCMToken(token);
+        } catch (err) {
+            console.warn('[NOTIFICATION] Could not unregister push token:', err?.message);
+        }
+    },
 
     /**
      * Request notification permissions.
@@ -183,14 +234,9 @@ const NotificationService = {
                 } catch (_) { /* channel didn't exist — fine */ }
             }
 
-            // 2. Delete + recreate current-version channels so sound settings are always fresh
+            // 2. Create current-version channels. (Deleting and recreating the same
+            //    id would NOT refresh the sound — Android restores old settings.)
             for (const [key, ch] of Object.entries(CHANNELS)) {
-                try {
-                    await Notifications.deleteNotificationChannelAsync(ch.id);
-                    console.log(`[NOTIFICATION] Deleted existing channel ${ch.id}`);
-                } catch (_) {
-                    console.log(`[NOTIFICATION] No existing channel to delete for ${ch.id}`);
-                }
 
                 const channelConfig = {
                     name: ch.name,
@@ -255,7 +301,9 @@ const NotificationService = {
 
         const channel = CHANNELS[soundMode] ?? CHANNELS.beep;
         const noSound = soundMode === 'vibration' || soundMode === 'silent';
-        const isDefaultSound = soundMode === 'alerts';
+        // Only the "athan" mode plays the athan file; beep/alerts use the
+        // system notification sound (no beep file is bundled).
+        const isDefaultSound = soundMode !== 'athan' && !noSound;
 
         // ── Resolve sound per platform ──────────────────────────────────────
         // iOS:     string filename → UNNotificationSound(named:) in native
@@ -325,64 +373,18 @@ const NotificationService = {
     },
 
     /**
-     * Parse "HH:MM" time string into Date using PrayerTimeService's reliable timezone logic.
-     * Uses provided base date for day/month/year context.
-     */
-    _parseTime(timeStr, timezone = 'UTC', baseDate = new Date()) {
-        if (!timeStr) {
-            console.warn('[NOTIFICATION] _parseTime called with empty timeStr');
-            return null;
-        }
-        // Pass baseDate directly so parseTimeToDateWithTimezone uses the
-        // correct year/month/day in the prayer location's timezone.
-        const result = PrayerTimeService.parseTimeToDateWithTimezone(timeStr, timezone, baseDate);
-        if (result) {
-            console.log(`[NOTIFICATION] Parsed ${timeStr} in ${timezone} for ${baseDate.toDateString()} -> ${result.toISOString()}`);
-        } else {
-            console.warn(`[NOTIFICATION] Failed to parse time: ${timeStr} in ${timezone}`);
-        }
-        return result;
-    },
-
-    /**
-     * Check if a prayer time has already passed (relative to now).
-     */
-    _hasPrayerPassed(prayerTimeStr, timezone, baseDate = new Date()) {
-        if (!prayerTimeStr) return true;
-        const prayerDate = this._parseTime(prayerTimeStr, timezone, baseDate);
-        if (!prayerDate) return true;
-        return prayerDate < new Date();
-    },
-
-    /**
-     * Fetch prayer data with retry logic (up to maxRetries attempts).
-     * Returns null only if all attempts fail.
-     */
-    async _fetchWithRetry(lat, lng, date, school, maxRetries = 2) {
-        for (let attempt = 0; attempt <= maxRetries; attempt++) {
-            try {
-                const data = await PrayerTimeService.getCompletePrayerData(lat, lng, date, school);
-                if (data) return data;
-            } catch (err) {
-                console.warn(`[NOTIFICATION] Fetch attempt ${attempt + 1} failed:`, err.message);
-                if (attempt < maxRetries) {
-                    // Wait 1 second before retrying
-                    await new Promise(r => setTimeout(r, 1000));
-                }
-            }
-        }
-        return null;
-    },
-
-    /**
      * Main entry point — schedule all enabled prayer notifications.
      *
+     * Each day's exact prayer instants are calculated on the device for the
+     * saved location (no network), so notifications are correct on DST days,
+     * when Isha falls after midnight, and when offline.
+     *
      * @param {Object} prayerSettings  Per-prayer settings object
-     * @param {Object} prayerTimings   { Fajr: "05:19", Dhuhr: "12:16", ... }
-     * @param {string} timezone        IANA timezone (e.g., 'Europe/London', 'Asia/Karachi')
+     * @param {Object} [prayerTimings] { Fajr: "05:19", ... } — fallback only, used when no location is saved
+     * @param {string} [timezone]      IANA timezone of prayerTimings
      */
     async schedulePrayerNotifications(prayerSettings, prayerTimings, timezone = 'UTC') {
-        console.log('[NOTIFICATION] Starting schedulePrayerNotifications (Bulk 6-day)...');
+        console.log('[NOTIFICATION] Starting schedulePrayerNotifications (6-day)...');
 
         const granted = await this.requestPermissions();
         if (!granted) {
@@ -393,47 +395,49 @@ const NotificationService = {
         await this.setupChannels();
         await this.cancelAllPrayerNotifications();
 
-        // Get coordinates to fetch future timings
         const location = await StorageService.getLocation();
-        const school = await StorageService.getSchoolPreference();
+        const hasLocation = Number.isFinite(location?.latitude) && Number.isFinite(location?.longitude);
+        let settings = null;
+        if (hasLocation) {
+            try {
+                settings = await PrayerTimeService.getCalculationSettings(location.latitude, location.longitude);
+            } catch (e) {
+                console.warn('[NOTIFICATION] Could not resolve calculation settings:', e?.message);
+            }
+        }
 
         let totalScheduled = 0;
+        // Fallback without a saved location: anchor the given HH:MM to today once,
+        // then move by whole days in absolute time (DST-safe, ≈1 min/day drift).
+        const fallbackToday = prayerTimings ? buildDayInstants(prayerTimings, timezone || 'UTC', new Date()) : null;
 
-        // Schedule for today + next 5 days (6 days total)
+        // Today + next 5 days (iOS allows 64 pending local notifications)
         for (let dayOffset = 0; dayOffset < 6; dayOffset++) {
             const date = new Date();
+            date.setHours(12, 0, 0, 0);
             date.setDate(date.getDate() + dayOffset);
 
-            let dayTimings = prayerTimings;
-            let dayTimezone = timezone;
+            let instants = null;
+            let nextFajrAt = null;
 
-            // Fetch timings for future days
-            if (dayOffset > 0 && location?.latitude && location?.longitude) {
-                const data = await this._fetchWithRetry(location.latitude, location.longitude, date, school);
-                if (data) {
-                    dayTimings = data.timings;
-                    dayTimezone = data.timezone;
-                } else {
-                    // Fallback: use today's timings (times shift by ~1 min/day, so still very close)
-                    console.warn(`[NOTIFICATION] Using today's timings as fallback for day +${dayOffset}`);
+            if (hasLocation) {
+                try {
+                    const day = await PrayerTimeService.getPrayerTimesForDate(
+                        location.latitude, location.longitude, date, settings ? { settings } : {}
+                    );
+                    instants = day.instants;
+                    nextFajrAt = day.nextFajrAt;
+                } catch (err) {
+                    console.warn(`[NOTIFICATION] Calculation failed for day +${dayOffset}:`, err?.message);
                 }
             }
 
-            // Also fetch next day timings for the Isha 20-min reminder
-            let nextDayTimings = null;
-            let nextDayTimezone = dayTimezone;
-            if (location?.latitude && location?.longitude) {
-                const nextDate = new Date(date);
-                nextDate.setDate(nextDate.getDate() + 1);
-                const nextData = await this._fetchWithRetry(location.latitude, location.longitude, nextDate, school, 1);
-                if (nextData) {
-                    nextDayTimings = nextData.timings;
-                    nextDayTimezone = nextData.timezone;
-                }
+            if (!instants && fallbackToday) {
+                instants = projectInstantsToDay(fallbackToday, timezone || 'UTC', date);
             }
+            if (!instants) continue;
 
-            const dailyCount = await this._scheduleSingleDay(prayerSettings, dayTimings, dayTimezone, date, nextDayTimings, nextDayTimezone);
-            totalScheduled += dailyCount;
+            totalScheduled += await this._scheduleSingleDay(prayerSettings, instants, nextFajrAt);
         }
 
         const total = await this.getScheduledCount();
@@ -441,25 +445,62 @@ const NotificationService = {
     },
 
     /**
-     * Internal helper to schedule notifications for a specific date.
-     * Now reads per-prayer soundMode and handles 20-min reminders.
+     * Reload the user's prayer notification settings and reschedule.
+     * Call after anything that changes prayer times (method, school,
+     * adjustments, location).
      */
-    async _scheduleSingleDay(prayerSettings, prayerTimings, timezone, date, nextDayTimings, nextDayTimezone) {
+    async resyncPrayerNotifications() {
+        try {
+            const info = await FirebaseService.getOnboardingInfo();
+            // Restore/push Asr school, method & adjustments with the account first
+            await PrayerTimeService.syncSettingsFromAccount(info);
+            if (!info?.prayer) return false;
+            const { fajr, dhuhr, asr, maghrib, isha, soundMode } = info.prayer;
+            const globalSoundMode = soundMode || 'athan';
+            const parsePrayer = (val) => {
+                if (val && typeof val === 'object') {
+                    return {
+                        enabled: val.enabled ?? false,
+                        soundMode: val.soundMode || globalSoundMode,
+                        reminderEnabled: val.reminderEnabled ?? false,
+                    };
+                }
+                return { enabled: val ?? false, soundMode: globalSoundMode, reminderEnabled: false };
+            };
+            await this.schedulePrayerNotifications({
+                fajr: parsePrayer(fajr),
+                dhuhr: parsePrayer(dhuhr),
+                asr: parsePrayer(asr),
+                maghrib: parsePrayer(maghrib),
+                isha: parsePrayer(isha),
+                soundMode: globalSoundMode,
+            });
+            return true;
+        } catch (err) {
+            console.warn('[NOTIFICATION] resyncPrayerNotifications failed:', err?.message);
+            return false;
+        }
+    },
+
+    /**
+     * Schedule one day's notifications from exact instants.
+     * @param {Object} prayerSettings
+     * @param {Object} instants    { Fajr: Date, Sunrise: Date, Dhuhr: Date, ... }
+     * @param {Date}   [nextFajrAt] tomorrow's Fajr (for the Isha reminder)
+     */
+    async _scheduleSingleDay(prayerSettings, instants, nextFajrAt) {
         let scheduledCount = 0;
+        const now = new Date();
 
         const prayerMap = [
-            { local: 'fajr', timingKey: 'Fajr' },
-            { local: 'dhuhr', timingKey: 'Dhuhr' },
-            { local: 'asr', timingKey: 'Asr' },
-            { local: 'maghrib', timingKey: 'Maghrib' },
-            { local: 'isha', timingKey: 'Isha' },
+            { local: 'fajr', timingKey: 'Fajr', endsAt: 'Sunrise' },
+            { local: 'dhuhr', timingKey: 'Dhuhr', endsAt: 'Asr' },
+            { local: 'asr', timingKey: 'Asr', endsAt: 'Maghrib' },
+            { local: 'maghrib', timingKey: 'Maghrib', endsAt: 'Isha' },
+            { local: 'isha', timingKey: 'Isha', endsAt: null },
         ];
 
-        // Map local keys to timing keys for next-prayer lookups
-        const localToTimingKey = { fajr: 'Fajr', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha' };
-
-        for (let i = 0; i < prayerMap.length; i++) {
-            const { local, timingKey } = prayerMap[i];
+        for (const { local, timingKey, endsAt } of prayerMap) {
             // Support both 'duhur' (old UI key) and 'dhuhr' (DB key) for backward compat
             const settings = prayerSettings[local] || prayerSettings[local === 'dhuhr' ? 'duhur' : local];
             const label = PRAYER_LABELS[local] || timingKey;
@@ -468,13 +509,11 @@ const NotificationService = {
 
             // Use per-prayer soundMode, falling back to global soundMode for backward compat
             const soundMode = settings.soundMode || prayerSettings.soundMode || 'athan';
+            const prayerDate = instants?.[timingKey] ? new Date(instants[timingKey]) : null;
 
-            const prayerTimeStr = prayerTimings?.[timingKey];
-            const prayerDate = this._parseTime(prayerTimeStr, timezone, date);
-            const prayerAlreadyPassed = this._hasPrayerPassed(prayerTimeStr, timezone, date);
-
-            // 1️⃣  At-prayer-time notification
-            if (!prayerAlreadyPassed && prayerDate) {
+            // 1️⃣  At-prayer-time notification (the ONLY notification that may play the athan;
+            //     Sunrise is not a prayer and is never scheduled with a sound of its own)
+            if (prayerDate && prayerDate > now) {
                 const id = await this.scheduleAt({
                     title: `🕌 ${label} Prayer`,
                     body: `It's time for ${label} prayer`,
@@ -485,36 +524,16 @@ const NotificationService = {
                 if (id) scheduledCount++;
             }
 
-            // 2️⃣  20-minute reminder before the NEXT prayer
+            // 2️⃣  Reminder 20 minutes before this prayer's time ends
             if (settings.reminderEnabled) {
-                const nextPrayerIndex = i + 1;
-                let nextPrayerLabel = null;
-                let nextPrayerDate = null;
+                const endDate = endsAt
+                    ? (instants?.[endsAt] ? new Date(instants[endsAt]) : null)
+                    : (nextFajrAt ? new Date(nextFajrAt) : null);
 
-                if (local === 'fajr') {
-                    // Fajr ends at Sunrise
-                    nextPrayerLabel = 'Sunrise';
-                    const sunriseTimeStr = prayerTimings?.['Sunrise'];
-                    nextPrayerDate = this._parseTime(sunriseTimeStr, timezone, date);
-                } else if (nextPrayerIndex < prayerMap.length) {
-                    // Next prayer is within the same day
-                    const nextEntry = prayerMap[nextPrayerIndex];
-                    nextPrayerLabel = PRAYER_LABELS[nextEntry.local] || nextEntry.timingKey;
-                    const nextTimeStr = prayerTimings?.[nextEntry.timingKey];
-                    nextPrayerDate = this._parseTime(nextTimeStr, timezone, date);
-                } else if (nextDayTimings) {
-                    // This is Isha — next prayer is tomorrow's Fajr
-                    nextPrayerLabel = 'Fajr';
-                    const fajrTimeStr = nextDayTimings?.Fajr;
-                    const nextDay = new Date(date);
-                    nextDay.setDate(nextDay.getDate() + 1);
-                    nextPrayerDate = this._parseTime(fajrTimeStr, nextDayTimezone || timezone, nextDay);
-                }
-
-                if (nextPrayerDate && nextPrayerLabel) {
-                    const reminderDate = new Date(nextPrayerDate.getTime() - 20 * 60 * 1000);
-                    if (reminderDate > new Date()) {
-                        // Reminder plays the default system sound unless the prayer is set to silent or vibrate
+                if (endDate) {
+                    const reminderDate = new Date(endDate.getTime() - 20 * 60 * 1000);
+                    if (reminderDate > now && (!prayerDate || reminderDate > prayerDate)) {
+                        // Reminders never play the athan: system sound, or silent/vibrate if chosen
                         const reminderSoundMode = (soundMode === 'silent' || soundMode === 'vibration') ? soundMode : 'alerts';
 
                         const remId = await this.scheduleAt({
@@ -570,6 +589,110 @@ const NotificationService = {
             return null;
         }
     },
+
+    // ==================== RING REMINDERS ====================
+
+    /**
+     * Schedule daily ring reminders at 8:00 PM and 10:00 PM
+     */
+    async scheduleRingReminders() {
+        this._ringReminderLock = this._ringReminderLock.then(async () => {
+            const granted = await this.requestPermissions();
+            if (!granted) return;
+
+            // Ensure Android channel for alerts exists
+            await this.setupChannels();
+
+            // Check if already scheduled
+            try {
+                const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+                const ringNotifs = scheduled.filter(n => n.content?.data?.type === 'ring_reminder');
+                if (ringNotifs.length >= 2) {
+                    // Already scheduled, don't recreate to avoid spamming the log/scheduler
+                    return;
+                }
+            } catch (error) {
+                // Ignore error and proceed
+            }
+
+            // Cancel old ones just in case
+            await this._cancelRingRemindersInner();
+
+            try {
+                const triggerPrimary = { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: 20, minute: 0 };
+                const triggerEvening = { type: Notifications.SchedulableTriggerInputTypes.DAILY, hour: 22, minute: 0 };
+
+                if (Platform.OS === 'android') {
+                    triggerPrimary.channelId = CHANNELS.alerts.id;
+                    triggerEvening.channelId = CHANNELS.alerts.id;
+                }
+
+                await Notifications.scheduleNotificationAsync({
+                    content: {
+                        title: "🌙 Ring Reminder",
+                        body: "Your AJR rings aren’t complete yet. Take a few minutes to connect.",
+                        sound: true,
+                        data: { type: 'ring_reminder', id: 'primary' },
+                    },
+                    trigger: triggerPrimary,
+                });
+
+                await Notifications.scheduleNotificationAsync({
+                    content: {
+                        title: "⏳ Evening Reminder",
+                        body: "Your AJR rings are still open. Finish strong before the day ends.",
+                        sound: true,
+                        data: { type: 'ring_reminder', id: 'evening' },
+                    },
+                    trigger: triggerEvening,
+                });
+
+                console.log('[NOTIFICATION] Scheduled daily ring reminders for 8 PM and 10 PM');
+            } catch (error) {
+                console.error('[NOTIFICATION] Failed to schedule ring reminders:', error);
+            }
+        });
+        return this._ringReminderLock;
+    },
+
+    /**
+     * Cancel the daily ring reminders
+     */
+    async cancelRingReminders() {
+        this._ringReminderLock = this._ringReminderLock.then(async () => {
+            await this._cancelRingRemindersInner();
+        });
+        return this._ringReminderLock;
+    },
+
+    async _cancelRingRemindersInner() {
+        try {
+            const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+            const ringNotifs = scheduled.filter(n => n.content?.data?.type === 'ring_reminder');
+            for (const notif of ringNotifs) {
+                await Notifications.cancelScheduledNotificationAsync(notif.identifier);
+            }
+            if (ringNotifs.length > 0) {
+                console.log(`[NOTIFICATION] Cancelled ${ringNotifs.length} active ring reminders`);
+            }
+        } catch (error) {
+            console.error('[NOTIFICATION] Error cancelling ring reminders:', error);
+        }
+    },
+
+    /**
+     * Clear the app icon badge count.
+     */
+    async clearBadge() {
+        try {
+            const currentBadge = await Notifications.getBadgeCountAsync();
+            if (currentBadge > 0) {
+                await Notifications.setBadgeCountAsync(0);
+            }
+        } catch (err) {
+            console.log('[NOTIFICATION] clearBadge error:', err);
+        }
+    }
 };
 
 export default NotificationService;

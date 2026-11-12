@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, Dimensions } from 'react-native';
 import Svg, { Circle, G } from 'react-native-svg';
 import { colors } from '../theme';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
@@ -193,9 +194,9 @@ const styles = StyleSheet.create({
     },
     tickContainer: {
         position: 'absolute',
-        width: 12,
-        height: 12,
-        borderRadius: 7,
+        width: wpx(12),
+        height: hpx(12),
+        borderRadius: wpx(7),
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 10,

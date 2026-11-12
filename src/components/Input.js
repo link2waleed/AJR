@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { View, TextInput, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, typography } from '../theme';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const Input = ({
     value,
@@ -63,7 +64,7 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.lg,
         paddingHorizontal: spacing.md,
         paddingVertical: spacing.sm,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#C5C5C5',
     },
     focused: {

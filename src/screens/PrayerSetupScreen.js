@@ -23,6 +23,7 @@ import duhurIcon from '../../assets/images/duhur.png';
 import asrIcon from '../../assets/images/asr.png';
 import maghribIcon from '../../assets/images/mughrib.png';
 import ishaIcon from '../../assets/images/isha.png';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
@@ -207,7 +208,7 @@ const PrayerSetupScreen = ({ navigation, route }) => {
         return (
             <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
                 <ActivityIndicator size="large" color={colors.primary.darkSage} />
-                <Text style={{ marginTop: spacing.md, fontSize: 14, color: colors.text.grey }}>
+                <Text style={{ marginTop: spacing.md, fontSize: rfs(14), color: colors.text.grey }}>
                     Loading your prayer settings...
                 </Text>
             </View>
@@ -346,14 +347,14 @@ const styles = StyleSheet.create({
         paddingBottom: spacing.md,
     },
     title: {
-        fontSize: isSmallDevice ? 22 : 26,
+        fontSize: rfs(26),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         textAlign: 'center',
         marginBottom: spacing.sm,
     },
     subtitle: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         color: colors.text.grey,
         textAlign: 'center',
         marginBottom: spacing.xl,
@@ -364,14 +365,14 @@ const styles = StyleSheet.create({
     },
     globalSettingsBox: {
         backgroundColor: 'rgba(255,255,255,0.62)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         borderRadius: borderRadius.lg,
         padding: spacing.md,
         marginBottom: spacing.lg,
     },
     globalSettingsTitle: {
-        fontSize: isSmallDevice ? 15 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         marginBottom: spacing.sm,
@@ -384,7 +385,7 @@ const styles = StyleSheet.create({
     },
     prayerCard: {
         backgroundColor: 'rgba(255,255,255,0.62)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         borderRadius: borderRadius.lg,
         marginBottom: spacing.sm,
@@ -396,13 +397,13 @@ const styles = StyleSheet.create({
         padding: spacing.md,
     },
     prayerIcon: {
-        width: 36,
-        height: 36,
+        width: wpx(36),
+        height: hpx(36),
         marginRight: spacing.md,
     },
     prayerName: {
         flex: 1,
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
@@ -435,18 +436,18 @@ const styles = StyleSheet.create({
         marginRight: spacing.sm,
     },
     settingLabel: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
     settingSubtext: {
-        fontSize: isSmallDevice ? 11 : 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     volumeIcon: {
-        width: 30,
-        height: 30,
+        width: wpx(30),
+        height: hpx(30),
     },
     soundModeContainer: {
         backgroundColor: 'rgba(0,0,0,0.03)',
@@ -455,26 +456,26 @@ const styles = StyleSheet.create({
         marginTop: spacing.sm,
     },
     soundModeTitle: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         marginBottom: spacing.xs,
     },
     soundModeSubtext: {
-        fontSize: isSmallDevice ? 11 : 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
     },
     activitySection: {
         marginTop: spacing.md,
     },
     activityTitle: {
-        fontSize: isSmallDevice ? 16 : 18,
+        fontSize: rfs(18),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         marginBottom: spacing.xs,
     },
     activitySubtext: {
-        fontSize: isSmallDevice ? 12 : 14,
+        fontSize: rfs(14),
         color: colors.text.grey,
         marginBottom: spacing.md,
     },
@@ -488,15 +489,15 @@ const styles = StyleSheet.create({
         marginRight: spacing.lg,
     },
     radioLabel: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         color: colors.text.black,
         marginRight: spacing.xs,
     },
     radioOuter: {
-        width: 20,
-        height: 20,
-        borderRadius: 10,
-        borderWidth: 2,
+        width: wpx(20),
+        height: hpx(20),
+        borderRadius: wpx(10),
+        borderWidth: wpx(2),
         borderColor: '#D0D0D0',
         alignItems: 'center',
         justifyContent: 'center',
@@ -505,9 +506,9 @@ const styles = StyleSheet.create({
         borderColor: colors.primary.sage,
     },
     radioInner: {
-        width: 10,
-        height: 10,
-        borderRadius: 5,
+        width: wpx(10),
+        height: hpx(10),
+        borderRadius: wpx(5),
         backgroundColor: colors.primary.sage,
     },
     buttonContainer: {
@@ -523,12 +524,12 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.md,
         paddingHorizontal: spacing.xxl,
         borderRadius: borderRadius.lg,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         backgroundColor: 'rgba(255,255,255,0.8)',
     },
     skipText: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         color: colors.text.black,
         marginRight: spacing.xs,
     },
@@ -540,7 +541,7 @@ const styles = StyleSheet.create({
     infoMessageContainer: {
         flexDirection: 'row',
         backgroundColor: 'rgba(255,255,255,0.5)',
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: 'rgba(122, 158, 127, 0.3)',
         borderRadius: borderRadius.md,
         padding: spacing.md,
@@ -550,14 +551,14 @@ const styles = StyleSheet.create({
     },
     infoIcon: {
         marginRight: spacing.sm,
-        marginTop: 2,
+        marginTop: hpx(2),
         flexShrink: 0,
     },
     infoMessage: {
         flex: 1,
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         color: colors.text.grey,
-        lineHeight: 18,
+        lineHeight: rfs(18),
         fontWeight: '400',
     },
 });

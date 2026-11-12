@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius, shadows, typography } from '../theme';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 /**
  * RowItem – reusable list row with icon, title and chevron
@@ -35,10 +36,10 @@ const styles = StyleSheet.create({
         marginBottom: spacing.sm,
     },
     icon: {
-        width: 30,
-        height: 30,
+        width: wpx(30),
+        height: hpx(30),
         marginRight: spacing.md,
-        borderRadius: 8,
+        borderRadius: wpx(8),
         overflow: 'hidden',
     },
     title: {

@@ -11,6 +11,7 @@ import {
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
+import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
 // Import notification icon
 
@@ -94,8 +95,7 @@ const CircleTypeCard = ({ title, subtitle, features, selected, onPress }) => (
 );
 
 const CreateCircleScreen = ({ navigation }) => {
-    // State for current step and selected circle type
-    const [currentStep, setCurrentStep] = useState(1);
+    // State for selected circle type
     const [selectedType, setSelectedType] = useState('named'); // 'named' or 'anonymous'
 
     // Circle type options
@@ -121,11 +121,7 @@ const CreateCircleScreen = ({ navigation }) => {
     };
 
     const handleNext = () => {
-        if (currentStep < 2) {
-            setCurrentStep(currentStep + 1);
-            // Navigate to step 2 screen or handle within this component
-            navigation.navigate('CreateCircleStep2', { circleType: selectedType });
-        }
+        navigation.navigate('CreateCircleStep2', { circleType: selectedType });
     };
 
     return (
@@ -154,7 +150,7 @@ const CreateCircleScreen = ({ navigation }) => {
                 </View>
 
                 {/* Step Indicator */}
-                <StepIndicator currentStep={currentStep} totalSteps={2} />
+                <StepIndicator currentStep={1} totalSteps={2} />
 
                 {/* Step 1: Choose Circle Type */}
                 <View style={styles.section}>
@@ -217,13 +213,13 @@ const styles = StyleSheet.create({
         marginBottom: spacing.lg,
     },
     backButton: {
-        width: 40,
-        height: 40,
+        width: wpx(40),
+        height: hpx(40),
         alignItems: 'center',
         justifyContent: 'center',
     },
     headerTitle: {
-        fontSize: isSmallDevice ? 18 : 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
@@ -236,21 +232,21 @@ const styles = StyleSheet.create({
         marginBottom: spacing.xl,
     },
     stepOuterCircle: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
+        width: wpx(36),
+        height: hpx(36),
+        borderRadius: wpx(18),
         alignItems: 'center',
         justifyContent: 'center',
-        borderWidth: 2,
+        borderWidth: wpx(2),
         borderColor: 'transparent',
     },
     stepOuterCircleActive: {
         borderColor: colors.primary.sage,
     },
     stepCircle: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
+        width: wpx(28),
+        height: hpx(28),
+        borderRadius: wpx(14),
         backgroundColor: colors.border.light,
         alignItems: 'center',
         justifyContent: 'center',
@@ -271,7 +267,7 @@ const styles = StyleSheet.create({
     },
     stepLine: {
         width: screenWidth * 0.25,
-        height: 2,
+        height: hpx(2),
         backgroundColor: colors.border.light,
         marginHorizontal: spacing.xs,
     },
@@ -283,7 +279,7 @@ const styles = StyleSheet.create({
         marginBottom: spacing.lg,
     },
     sectionTitle: {
-        fontSize: isSmallDevice ? 17 : 19,
+        fontSize: rfs(19),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         marginBottom: spacing.md,
@@ -292,14 +288,14 @@ const styles = StyleSheet.create({
     circleTypeCard: {
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.xl,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         padding: spacing.md,
         marginBottom: spacing.md,
     },
     circleTypeCardSelected: {
         borderColor: colors.primary.sage,
-        borderWidth: 2,
+        borderWidth: wpx(2),
     },
     circleTypeHeader: {
         flexDirection: 'row',
@@ -307,39 +303,39 @@ const styles = StyleSheet.create({
         marginBottom: spacing.sm,
     },
     circleTypeIcon: {
-        width: 54,
-        height: 54,
-        borderRadius: 22,
+        width: wpx(54),
+        height: hpx(54),
+        borderRadius: wpx(22),
         backgroundColor: 'transparent',
         alignItems: 'center',
         justifyContent: 'center',
         marginRight: spacing.md,
     },
     circleImage: {
-        width: 54,
-        height: 54,
+        width: wpx(54),
+        height: hpx(54),
     },
     circleTypeIconInner: {
-        width: 20,
-        height: 20,
-        borderRadius: 10,
+        width: wpx(20),
+        height: hpx(20),
+        borderRadius: wpx(10),
         backgroundColor: colors.primary.sage,
     },
     circleTypeInfo: {
         flex: 1,
     },
     circleTypeTitle: {
-        fontSize: isSmallDevice ? 15 : 17,
+        fontSize: rfs(17),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
     },
     circleTypeSubtitle: {
         fontSize: typography.fontSize.sm,
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     circleTypeDivider: {
-        height: 1,
+        height: hpx(1),
         backgroundColor: '#D3D3D3',
         marginVertical: spacing.sm,
     },
@@ -364,7 +360,7 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.lg,
         padding: spacing.md,
         marginTop: spacing.sm,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
     },
     warningText: {
@@ -374,10 +370,6 @@ const styles = StyleSheet.create({
     },
     // Bottom Button
     bottomButtonContainer: {
-        position: 'absolute',
-        bottom: 12,
-        left: 0,
-        right: 0,
         paddingHorizontal: horizontalPadding,
         paddingBottom: spacing.xl,
         paddingTop: spacing.md,

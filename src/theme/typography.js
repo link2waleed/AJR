@@ -1,5 +1,6 @@
 // Typography system for AJR app
-// Customize fonts and text styles here
+// Font sizes scaled proportionally to screen width via fs()
+import { fs } from '../utils/responsive';
 
 export const typography = {
     // Font families (using system fonts, can be replaced with custom fonts)
@@ -10,16 +11,16 @@ export const typography = {
         bold: 'System',
     },
 
-    // Font sizes
+    // Font sizes — scaled via fs() (clamped 0.85x–1.15x)
     fontSize: {
-        xs: 12,
-        sm: 14,
-        md: 16,
-        lg: 18,
-        xl: 22,
-        xxl: 28,
-        xxxl: 36,
-        display: 48,
+        xs: fs(12),
+        sm: fs(14),
+        md: fs(16),
+        lg: fs(18),
+        xl: fs(22),
+        xxl: fs(28),
+        xxxl: fs(36),
+        display: fs(48),
     },
 
     // Font weights

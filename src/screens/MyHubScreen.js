@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { colors, typography } from '../theme';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const MyHubScreen = () => {
     return (
@@ -18,7 +19,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     text: {
-        fontSize: 24,
+        fontSize: rfs(24),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },

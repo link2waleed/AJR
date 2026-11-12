@@ -22,10 +22,12 @@ const SubscriptionContext = createContext({
     customerInfo: null,
     loading: true,
     purchasing: false,
-    purchaseWeekly: async () => {},
-    purchaseYearly: async () => {},
-    restorePurchases: async () => {},
-    refreshStatus: async () => {},
+    purchaseWeekly: async () => { },
+    purchaseMonthly: async () => { },
+    purchaseYearly: async () => { },
+    restorePurchases: async () => { },
+    refreshStatus: async () => { },
+    devBypass: () => { },
 });
 
 export const useSubscription = () => {
@@ -61,10 +63,10 @@ export const SubscriptionProvider = ({ children }) => {
         setCustomerInfo(info);
         const isPro = checkEntitlement(info);
         setIsProUser(isPro);
-        
+
         // Sync to backend for data validation
         FirebaseService.updateUserSubscriptionStatus(isPro);
-        
+
         console.log('[Subscription] Customer info updated, AJR+ active:', isPro);
     }, [checkEntitlement]);
 
@@ -181,6 +183,35 @@ export const SubscriptionProvider = ({ children }) => {
     }, [offerings, handleCustomerInfoUpdate]);
 
     /**
+     * Purchase the Monthly plan
+     */
+    const purchaseMonthly = useCallback(async () => {
+        const monthlyPkg = offerings?.availablePackages?.find(
+            p => p.packageType === 'MONTHLY' || p.identifier === '$rc_monthly'
+        );
+
+        if (!monthlyPkg) {
+            Alert.alert('Error', 'Monthly plan is not available right now. Please try again later.');
+            return false;
+        }
+
+        setPurchasing(true);
+        try {
+            const info = await RevenueCatService.purchasePackage(monthlyPkg);
+            if (info) {
+                handleCustomerInfoUpdate(info);
+                return true;
+            }
+            return false; // Cancelled
+        } catch (error) {
+            Alert.alert('Purchase Failed', error.message || 'Something went wrong. Please try again.');
+            return false;
+        } finally {
+            setPurchasing(false);
+        }
+    }, [offerings, handleCustomerInfoUpdate]);
+
+    /**
      * Purchase the Yearly plan
      */
     const purchaseYearly = useCallback(async () => {
@@ -245,6 +276,17 @@ export const SubscriptionProvider = ({ children }) => {
         }
     }, [handleCustomerInfoUpdate]);
 
+    /**
+     * Developer Override for Emulators
+     */
+    const devBypass = useCallback(() => {
+        if (__DEV__) {
+            setIsProUser(true);
+            FirebaseService.updateUserSubscriptionStatus(true);
+            console.log('[Subscription] Developer bypass activated.');
+        }
+    }, []);
+
     const value = {
         isProUser,
         offerings,
@@ -252,9 +294,11 @@ export const SubscriptionProvider = ({ children }) => {
         loading,
         purchasing,
         purchaseWeekly,
+        purchaseMonthly,
         purchaseYearly,
         restorePurchases,
         refreshStatus,
+        devBypass,
     };
 
     return (

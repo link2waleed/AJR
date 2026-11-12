@@ -3,6 +3,7 @@ import { View, StyleSheet } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../theme';
+import { wpx, hpx, fs as rfs } from '../utils/responsive';
 
 import HomeScreen from '../screens/HomeScreen';
 import MyCircleScreen from '../screens/MyCircle/MyCircleScreen';
@@ -19,9 +20,9 @@ const BottomTabNavigator = () => {
                 tabBarStyle: {
                     backgroundColor: 'rgba(255, 255, 255, 0.95)',
                     borderTopWidth: 0,
-                    height: 85,
-                    paddingBottom: 25,
-                    paddingTop: 10,
+                    height: hpx(85),
+                    paddingBottom: hpx(25),
+                    paddingTop: hpx(10),
                     shadowColor: '#000',
                     shadowOffset: { width: 0, height: -2 },
                     shadowOpacity: 0.05,
@@ -31,9 +32,9 @@ const BottomTabNavigator = () => {
                 tabBarActiveTintColor: colors.primary.sage,
                 tabBarInactiveTintColor: colors.text.grey,
                 tabBarLabelStyle: {
-                    fontSize: 11,
+                    fontSize: rfs(11),
                     fontWeight: typography.fontWeight.medium,
-                    marginTop: 4,
+                    marginTop: hpx(4),
                 },
                 tabBarIcon: ({ focused, color, size }) => {
                     let iconName;
@@ -50,7 +51,7 @@ const BottomTabNavigator = () => {
 
                     return (
                         <View style={focused ? styles.activeIconContainer : styles.iconContainer}>
-                            <Ionicons name={iconName} size={24} color={color} />
+                            <Ionicons name={iconName} size={rfs(24)} color={color} />
                         </View>
                     );
                 },

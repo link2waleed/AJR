@@ -17,6 +17,12 @@
  *   │   │     ├── maghrib: boolean
  *   │   │     ├── isha: boolean
  *   │   │     └── soundMode: string (athan|silent|vibrate)
+ *   │   ├── prayerCalculation: {           (synced by PrayerTimeService)
+ *   │   │     ├── school: 0|1|null          (0 Standard, 1 Hanafi, null = regional default)
+ *   │   │     ├── method: string            ('auto' or a key from services/prayer/methods.js)
+ *   │   │     ├── highLatitudeRule: string
+ *   │   │     ├── adjustments: { fajr, sunrise, dhuhr, asr, maghrib, isha } (minutes)
+ *   │   │     └── updatedAt: number (ms)
  *   │   ├── quran: {
  *   │   │     └── minutesDay: number (1-500)
  *   │   ├── dikar: [
@@ -51,6 +57,7 @@
 
 import firestore from '@react-native-firebase/firestore';
 import auth from '@react-native-firebase/auth';
+import { AppState } from 'react-native';
 import { ensureFirebaseApp } from './FirebaseInit';
 
 function ensureFirebaseInitialized() {
@@ -124,6 +131,29 @@ class FirebaseService {
         } catch (error) {
             console.error('FirebaseService: Error initializing user profile:', error);
             throw error;
+        }
+    }
+
+    /**
+     * Save prayer calculation preferences (Asr school, method, high-latitude
+     * rule, adjustments) so they survive reinstalls and follow the user to a
+     * new phone. Stored in the owner-only onboarding-info document.
+     * Returns false (without throwing) if there is no user or document yet.
+     */
+    static async savePrayerCalculationSettings(settings) {
+        try {
+            const user = auth().currentUser;
+            if (!user) return false;
+            await firestore()
+                .collection('users')
+                .doc(user.uid)
+                .collection('onboarding-info')
+                .doc(user.uid)
+                .update({ prayerCalculation: settings });
+            return true;
+        } catch (error) {
+            console.warn('FirebaseService: Could not save prayer calculation settings:', error?.message);
+            return false;
         }
     }
 
@@ -921,8 +951,15 @@ class FirebaseService {
 
             const interval = setInterval(checkForReset, 60000);
 
+            const appStateSubscription = AppState.addEventListener('change', (nextAppState) => {
+                if (nextAppState === 'active') {
+                    checkForReset();
+                }
+            });
+
             return () => {
                 clearInterval(interval);
+                appStateSubscription.remove();
                 unsubscribe();
             };
         } catch (error) {
@@ -1018,10 +1055,21 @@ class FirebaseService {
                 }
             }, 60000);
 
+            const appStateSubscription = AppState.addEventListener('change', (nextAppState) => {
+                if (nextAppState === 'active') {
+                    const newDateKey = this.getLocalDateKey();
+                    if (newDateKey !== currentDateKey) {
+                        currentDateKey = newDateKey;
+                        subscribeToDate(currentDateKey);
+                    }
+                }
+            });
+
             subscribeToDate(currentDateKey);
 
             return () => {
                 clearInterval(resetCheckInterval);
+                appStateSubscription.remove();
                 if (unsubscribe) unsubscribe();
             };
         } catch (error) {
@@ -1247,7 +1295,7 @@ class FirebaseService {
             }
 
             const data = doc.data();
-            return data.actualSecondsDay || 0;
+            return data?.actualSecondsDay || 0;
         } catch (error) {
             console.error('FirebaseService: Error getting daily reading time:', error);
             return 0;
@@ -1656,10 +1704,21 @@ class FirebaseService {
                 }
             }, 60000);
 
+            const appStateSubscription = AppState.addEventListener('change', (nextAppState) => {
+                if (nextAppState === 'active') {
+                    const newDateKey = this.getLocalDateKey();
+                    if (newDateKey !== currentDateKey) {
+                        currentDateKey = newDateKey;
+                        subscribeToDate(currentDateKey);
+                    }
+                }
+            });
+
             subscribeToDate(currentDateKey);
 
             return () => {
                 clearInterval(resetCheckInterval);
+                appStateSubscription.remove();
                 if (unsubscribe) unsubscribe();
             };
         } catch (error) {
@@ -2037,10 +2096,21 @@ class FirebaseService {
                 }
             }, 60000);
 
+            const appStateSubscription = AppState.addEventListener('change', (nextAppState) => {
+                if (nextAppState === 'active') {
+                    const newDateKey = this.getLocalDateKey();
+                    if (newDateKey !== currentDateKey) {
+                        currentDateKey = newDateKey;
+                        subscribeToDate(currentDateKey);
+                    }
+                }
+            });
+
             subscribeToDate(currentDateKey);
 
             return () => {
                 clearInterval(resetCheckInterval);
+                appStateSubscription.remove();
                 if (unsubscribe) unsubscribe();
             };
         } catch (error) {
@@ -2119,10 +2189,21 @@ class FirebaseService {
                 }
             }, 60000);
 
+            const appStateSubscription = AppState.addEventListener('change', (nextAppState) => {
+                if (nextAppState === 'active') {
+                    const newDateKey = this.getLocalDateKey();
+                    if (newDateKey !== currentDateKey) {
+                        currentDateKey = newDateKey;
+                        subscribeToDate(currentDateKey);
+                    }
+                }
+            });
+
             subscribeToDate(currentDateKey);
 
             return () => {
                 clearInterval(resetCheckInterval);
+                appStateSubscription.remove();
                 if (unsubscribe) unsubscribe();
             };
         } catch (error) {
@@ -2496,16 +2577,8 @@ class FirebaseService {
             const user = auth().currentUser;
             if (!user) throw new Error('No authenticated user');
 
-            // 1. Enforce AJR+ Limits for checking circle creation
-            const userDoc = await firestore().collection('users').doc(user.uid).get();
-            const isPro = userDoc.exists && userDoc.data().isProUser;
-
-            if (!isPro) {
-                const ownedCount = await this.getOwnedCirclesCount();
-                if (ownedCount >= 1) {
-                    throw new Error('LIMIT_REACHED:You’ve reached your free limit of 1 circle. Upgrade to continue creating and managing multiple circles.');
-                }
-            }
+            // Circle creation is now unlimited for all users
+            // (Previous limit of 1 for free users has been removed)
 
             // 2. Generate unique invite code
             let inviteCode;
@@ -2581,15 +2654,8 @@ class FirebaseService {
             const circleId = circleDoc.id;
             const circleData = circleDoc.data();
 
-            // 2. Fetch Creator's Subscription Status to determine limit
-            const creatorId = circleData.createdBy;
-            let maxMembers = 8; // Default Free limit
-            if (creatorId) {
-                const creatorDoc = await firestore().collection('users').doc(creatorId).get();
-                if (creatorDoc.exists && creatorDoc.data().isProUser) {
-                    maxMembers = 25; // Premium limit
-                }
-            }
+            // 2. All circles have a universal 15-member limit
+            let maxMembers = 15;
 
             // 3. Check circle member count limit
             const circleMembersSnapshot = await firestore()
@@ -2598,7 +2664,7 @@ class FirebaseService {
                 .get();
 
             if (circleMembersSnapshot.size >= maxMembers) {
-                throw new Error(`This circle is full (${maxMembers} members max). Ask the admin to upgrade to AJR+ or create a new one.`);
+                throw new Error(`This circle is full (${maxMembers} members max).`);
             }
 
             // 4. Check user is not already a member or pending
@@ -3023,17 +3089,49 @@ class FirebaseService {
      * Save the user's FCM push token to Firestore for Cloud Functions notifications
      * @param {string} token - Expo push token or FCM token
      */
+    /**
+     * Push tokens live in users/{uid}/private/push (owner-only; Cloud Functions
+     * read them with admin access). The user root document is readable by every
+     * signed-in user, so tokens must not be stored there.
+     */
+    static _pushTokenRef(uid) {
+        return firestore().collection('users').doc(uid).collection('private').doc('push');
+    }
+
     static async saveFCMToken(token) {
         try {
             const user = auth().currentUser;
-            if (!user) return;
+            if (!user || !token) return false;
+            await this._pushTokenRef(user.uid).set({
+                fcmTokens: firestore.FieldValue.arrayUnion(token),
+                updatedAt: firestore.FieldValue.serverTimestamp(),
+            }, { merge: true });
+            // Remove tokens older app versions stored on the public root document
             await firestore().collection('users').doc(user.uid).update({
-                fcmToken: token,
-                tokenUpdatedAt: firestore.FieldValue.serverTimestamp(),
-            });
+                fcmToken: firestore.FieldValue.delete(),
+                fcmTokens: firestore.FieldValue.delete(),
+            }).catch(() => {});
             console.log('FCM token saved for user:', user.uid);
+            return true;
         } catch (error) {
             console.error('FirebaseService: Error saving FCM token:', error);
+            return false;
+        }
+    }
+
+    /** Remove this device's token from the user (call before signing out). */
+    static async removeFCMToken(token) {
+        try {
+            const user = auth().currentUser;
+            if (!user || !token) return false;
+            await this._pushTokenRef(user.uid).set({
+                fcmTokens: firestore.FieldValue.arrayRemove(token),
+                updatedAt: firestore.FieldValue.serverTimestamp(),
+            }, { merge: true });
+            return true;
+        } catch (error) {
+            console.error('FirebaseService: Error removing FCM token:', error);
+            return false;
         }
     }
 
@@ -3124,20 +3222,21 @@ class FirebaseService {
                         // If user hasn't opened app today, their stats are stale
                         const isStale = userData?.lastActivityResetDate !== todayStr;
                         const progress = isStale ? {} : (userData?.activityProgress || {});
+                        const dailyProgress = isStale ? {} : (userData?.dailyProgress || {});
 
-                        if (progress.prayers) {
+                        if (progress.prayers || dailyProgress.prayersPercentage >= 100) {
                             stats.prayers.count++;
                             stats.prayers.members.push({ name, userId: memberData.userId });
                         }
-                        if (progress.quran) {
+                        if (progress.quran || dailyProgress.quranPercentage >= 100) {
                             stats.quran.count++;
                             stats.quran.members.push({ name, userId: memberData.userId });
                         }
-                        if (progress.dhikr) {
+                        if (progress.dhikr || dailyProgress.dhikrPercentage >= 100) {
                             stats.dhikr.count++;
                             stats.dhikr.members.push({ name, userId: memberData.userId });
                         }
-                        if (progress.journaling) {
+                        if (progress.journaling || dailyProgress.journalPercentage >= 100) {
                             stats.journaling.count++;
                             stats.journaling.members.push({ name, userId: memberData.userId });
                         }
@@ -3379,6 +3478,77 @@ class FirebaseService {
         }
     }
 
+    /**
+     * Send a nudge (preset message) to the circle
+     * @param {string} circleId - Circle document ID
+     * @param {string} message - The preset message text
+     * @param {string} senderName - The sender's name
+     */
+    static async sendCircleNudge(circleId, message, senderName) {
+        try {
+            const user = auth().currentUser;
+            if (!user) throw new Error('No authenticated user');
+
+            await firestore()
+                .collection('circles')
+                .doc(circleId)
+                .collection('nudges')
+                .add({
+                    senderId: user.uid,
+                    senderName,
+                    message,
+                    timestamp: firestore.FieldValue.serverTimestamp(),
+                });
+            console.log('✅ Sent nudge to circle:', circleId);
+        } catch (error) {
+            console.error('FirebaseService: Error sending circle nudge:', error);
+            throw error;
+        }
+    }
+
+    /**
+     * Listen to recent nudges for a circle
+     * @param {string} circleId - Circle document ID
+     * @param {Function} callback - Callback function receiving nudges array
+     * @returns {Function} Unsubscribe function
+     */
+    static listenToCircleNudges(circleId, callback) {
+        return firestore()
+            .collection('circles')
+            .doc(circleId)
+            .collection('nudges')
+            .orderBy('timestamp', 'desc')
+            .limit(50)
+            .onSnapshot(
+                (snapshot) => {
+                    if (snapshot) {
+                        const startOfToday = new Date();
+                        startOfToday.setHours(0, 0, 0, 0);
+
+                        const nudges = snapshot.docs
+                            .map(doc => ({
+                                id: doc.id,
+                                ...doc.data()
+                            }))
+                            .filter(nudge => {
+                                // Optimistically show local writes that don't have a timestamp yet
+                                if (!nudge.timestamp) return true;
+                                
+                                const nudgeTime = nudge.timestamp.toDate 
+                                    ? nudge.timestamp.toDate() 
+                                    : new Date(nudge.timestamp);
+                                    
+                                return nudgeTime >= startOfToday;
+                            });
+                        callback(nudges);
+                    }
+                },
+                (error) => {
+                    console.error('Error listening to circle nudges:', error);
+                }
+            );
+    }
+
     // ==================== ACCOUNT DELETION ====================
 
     /**
@@ -3569,6 +3739,7 @@ class FirebaseService {
                 'donations',
                 'organizations',
                 'saved-duas',
+                'private',
             ];
 
             for (const sub of subcollections) {

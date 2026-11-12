@@ -16,11 +16,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import FirebaseService from '../../services/FirebaseService';
 import WidgetService from '../../services/WidgetService';
-import { useSubscription } from '../../context';
 
 // Import assets
 
 import circlesImage from '../../../assets/images/main-circle.png';
+import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
@@ -83,26 +83,6 @@ const CreateCircleStep2Screen = ({ navigation, route }) => {
 
     const [circleName, setCircleName] = useState('');
     const [loading, setLoading] = useState(false);
-    const [remainingSlots, setRemainingSlots] = useState(1);
-    
-    const { isProUser } = useSubscription();
-
-    // Fetch remaining circle slots on mount
-    useEffect(() => {
-        const fetchSlots = async () => {
-            try {
-                if (isProUser) {
-                    setRemainingSlots('Unlimited');
-                } else {
-                    const count = await FirebaseService.getOwnedCirclesCount();
-                    setRemainingSlots(Math.max(0, 1 - count));
-                }
-            } catch (e) {
-                console.warn('Could not fetch circle count:', e);
-            }
-        };
-        fetchSlots();
-    }, [isProUser]);
 
     const handleCreateCircle = async () => {
         if (!circleName.trim()) {
@@ -126,28 +106,14 @@ const CreateCircleStep2Screen = ({ navigation, route }) => {
             ]);
         } catch (error) {
             console.error('❌ Circle creation error:', error);
-            if (error.message && error.message.includes('LIMIT_REACHED')) {
-                Alert.alert(
-                    'Create Another Circle',
-                    'You’ve reached your free limit of 1 circle. Upgrade to continue creating and managing multiple circles.',
-                    [
-                        { text: 'Not now', style: 'cancel' },
-                        { 
-                            text: 'Continue to Upgrade', 
-                            onPress: () => navigation.navigate('Subscription', { variant: 'circle' }) 
-                        }
-                    ]
-                );
-            } else {
-                Alert.alert('Error', error.message || 'Failed to create circle. Please try again.');
-            }
+            Alert.alert('Error', error.message || 'Failed to create circle. Please try again.');
         } finally {
             setLoading(false);
         }
     };
 
     const handleCancel = () => {
-        navigation.goBack();
+        navigation.popToTop();
     };
 
     return (
@@ -198,8 +164,7 @@ const CreateCircleStep2Screen = ({ navigation, route }) => {
                     <Text style={styles.sectionTitle}>Circle summary</Text>
                     <View style={styles.summaryCard}>
                         <SummaryRow label="Circle Type:" value={circleTypeName} />
-                        <SummaryRow label="Member limit:" value={isProUser ? "25" : "8"} />
-                        <SummaryRow label="Your remaining Circle slots:" value={String(remainingSlots)} isLast />
+                        <SummaryRow label="Member limit:" value="15" isLast />
                     </View>
                 </View>
 
@@ -218,7 +183,7 @@ const CreateCircleStep2Screen = ({ navigation, route }) => {
 
                     {/* Member Info */}
                     <View style={styles.memberInfoContainer}>
-                        <Text style={styles.memberInfoTitle}>Up to {isProUser ? '25' : '8'} members per Circle</Text>
+                        <Text style={styles.memberInfoTitle}>Up to 15 members per Circle</Text>
                         <Text style={styles.memberInfoSubtitle}>Focus on consistency without comparison</Text>
                     </View>
 
@@ -272,13 +237,13 @@ const styles = StyleSheet.create({
         marginBottom: spacing.lg,
     },
     backButton: {
-        width: 40,
-        height: 40,
+        width: wpx(40),
+        height: hpx(40),
         alignItems: 'center',
         justifyContent: 'center',
     },
     headerTitle: {
-        fontSize: isSmallDevice ? 18 : 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
@@ -291,21 +256,21 @@ const styles = StyleSheet.create({
         marginBottom: spacing.xl,
     },
     stepOuterCircle: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
+        width: wpx(36),
+        height: hpx(36),
+        borderRadius: wpx(18),
         alignItems: 'center',
         justifyContent: 'center',
-        borderWidth: 2,
+        borderWidth: wpx(2),
         borderColor: 'transparent',
     },
     stepOuterCircleActive: {
         borderColor: colors.primary.sage,
     },
     stepCircle: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
+        width: wpx(28),
+        height: hpx(28),
+        borderRadius: wpx(14),
         backgroundColor: colors.border.light,
         alignItems: 'center',
         justifyContent: 'center',
@@ -326,7 +291,7 @@ const styles = StyleSheet.create({
     },
     stepLine: {
         width: screenWidth * 0.25,
-        height: 2,
+        height: hpx(2),
         backgroundColor: colors.border.light,
         marginHorizontal: spacing.xs,
     },
@@ -338,7 +303,7 @@ const styles = StyleSheet.create({
         marginBottom: spacing.lg,
     },
     sectionTitle: {
-        fontSize: isSmallDevice ? 17 : 19,
+        fontSize: rfs(19),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         marginBottom: spacing.sm,
@@ -347,7 +312,7 @@ const styles = StyleSheet.create({
     summaryCard: {
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.xl,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         padding: spacing.md,
     },
@@ -358,7 +323,7 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.sm,
     },
     summaryRowBorder: {
-        borderBottomWidth: 1,
+        borderBottomWidth: wpx(1),
         borderBottomColor: colors.border.light,
     },
     summaryLabel: {
@@ -386,7 +351,7 @@ const styles = StyleSheet.create({
         marginBottom: spacing.xxl,
     },
     memberInfoTitle: {
-        fontSize: isSmallDevice ? 15 : 17,
+        fontSize: rfs(17),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         marginBottom: spacing.xs,
@@ -402,7 +367,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.lg,
         padding: spacing.md,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
     },
     infoMessageText: {
@@ -412,10 +377,6 @@ const styles = StyleSheet.create({
     },
     // Bottom Buttons
     bottomButtonContainer: {
-        position: 'absolute',
-        bottom: 12,
-        left: 0,
-        right: 0,
         paddingHorizontal: horizontalPadding,
         paddingBottom: spacing.xl,
         paddingTop: spacing.md,
@@ -430,7 +391,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.lg,
         paddingVertical: spacing.md,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: colors.cards.mint,
         gap: spacing.xxs,
     },
@@ -458,7 +419,7 @@ const styles = StyleSheet.create({
     nameInputContainer: {
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.lg,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         paddingHorizontal: spacing.md,
         paddingVertical: spacing.xs,

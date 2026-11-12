@@ -424,8 +424,14 @@ export const ThemeProvider = ({ children }) => {
         // Check for school preference changes every 5 minutes 
         // This ensures dashboard updates when user changes school in PrayerTimesScreen
         const interval = setInterval(checkAndRefreshSchool, 5 * 60 * 1000);
+        // ...and immediately when prayer settings change (Settings screens or
+        // restored from the user's account)
+        const unsubscribe = PrayerTimeService.onSettingsChanged(checkAndRefreshSchool);
 
-        return () => clearInterval(interval);
+        return () => {
+            clearInterval(interval);
+            unsubscribe();
+        };
     }, [location, prayerData]);
 
     // Computed: hasNoData = location disabled AND no cached prayer data

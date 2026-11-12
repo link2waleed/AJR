@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Image, StyleSheet, PixelRatio, useWindowDimensions } from 'react-native';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const px = (value) => PixelRatio.roundToNearestPixel(value);
 
@@ -21,7 +22,7 @@ const BrandLogo = ({ size }) => {
     const letterJWidth = px(14 * scale);
     const letterRWidth = px(22 * scale);
     const letterSpacing = px(6 * scale);
-    const iconLetterGap = px(2 * scale);
+    const iconLetterGap = px(12 * scale);
 
     return (
         <View style={styles.container}>
@@ -90,7 +91,7 @@ const styles = StyleSheet.create({
     },
     iconContainer: {
         position: 'relative',
-        marginBottom: 4,
+        marginBottom: hpx(4),
     },
     lettersRow: {
         flexDirection: 'row',

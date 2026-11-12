@@ -92,7 +92,49 @@ data class WidgetData(
                 DEFAULT
             }
 
-            return checkAndResetForCurrentDate(rawData)
+            var activeData = checkAndResetForCurrentDate(rawData)
+            activeData = updateNextSalahFromSchedule(activeData)
+            return activeData
+        }
+
+        private fun updateNextSalahFromSchedule(data: WidgetData): WidgetData {
+            val schedule = data.nextSalah.schedule
+            if (schedule.isEmpty()) return data
+            
+            try {
+                val isoFormat = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply {
+                    timeZone = TimeZone.getTimeZone("UTC")
+                }
+                val nowMs = System.currentTimeMillis()
+                
+                // Find first prayer in schedule that is strictly after nowMs
+                val nextPrayer = schedule.firstOrNull { item ->
+                    val targetMs = isoFormat.parse(item.targetDateString)?.time ?: 0L
+                    targetMs > nowMs
+                }
+                
+                if (nextPrayer != null) {
+                    return data.copy(
+                        nextSalah = data.nextSalah.copy(
+                            name = nextPrayer.name,
+                            timeRemaining = "—", // Layout calculates time difference dynamically
+                            timeString = nextPrayer.timeString,
+                            targetDateString = nextPrayer.targetDateString
+                        )
+                    )
+                } else {
+                    return data.copy(
+                        nextSalah = data.nextSalah.copy(
+                            name = "—",
+                            timeRemaining = "—",
+                            timeString = "—",
+                            targetDateString = null
+                        )
+                    )
+                }
+            } catch (e: Exception) {
+                return data
+            }
         }
 
         private fun checkAndResetForCurrentDate(data: WidgetData): WidgetData {

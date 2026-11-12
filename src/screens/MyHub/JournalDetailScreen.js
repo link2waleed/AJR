@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView, Ima
 import { Ionicons } from '@expo/vector-icons';
 import HomeGradient from '../../components/HomeGradient';
 import { colors, spacing, borderRadius, typography } from '../../theme';
+import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
 
 const JournalDetailScreen = ({ navigation, route }) => {
@@ -77,57 +78,57 @@ const styles = StyleSheet.create({
         color: colors.text.black,
     },
 
-    scrollContent: { paddingHorizontal: spacing.lg, paddingBottom: 40, paddingTop: 10 },
+    scrollContent: { paddingHorizontal: spacing.lg, paddingBottom: hpx(40), paddingTop: hpx(10) },
     entryCard: {
         backgroundColor: 'rgba(255, 255, 255, 0.4)',
-        borderRadius: 24,
-        padding: 20,
-        marginBottom: 24,
-        borderWidth: 1,
+        borderRadius: wpx(24),
+        padding: wpx(20),
+        marginBottom: hpx(24),
+        borderWidth: wpx(1),
         borderColor: 'rgba(255, 255, 255, 0.3)',
     },
     dateText: {
-        fontSize: 14,
+        fontSize: rfs(14),
         color: colors.text.grey,
         fontWeight: '600',
-        marginBottom: 16,
+        marginBottom: hpx(16),
     },
     categoryTag: {
         alignSelf: 'flex-start',
         backgroundColor: 'rgba(122, 145, 129, 0.1)',
-        paddingHorizontal: 16,
-        paddingVertical: 6,
-        borderRadius: 5,
-        marginBottom: 16,
+        paddingHorizontal: wpx(16),
+        paddingVertical: hpx(6),
+        borderRadius: wpx(5),
+        marginBottom: hpx(16),
     },
     categoryTagText: {
-        fontSize: 14,
+        fontSize: rfs(14),
         color: '#7A9181',
         fontWeight: '700',
     },
     promptBox: {
         backgroundColor: 'rgba(255, 255, 255, 0.6)',
-        borderRadius: 16,
-        padding: 16,
-        marginBottom: 20,
-        borderWidth: 1,
+        borderRadius: wpx(16),
+        padding: wpx(16),
+        marginBottom: hpx(20),
+        borderWidth: wpx(1),
         borderColor: 'rgba(255, 255, 255, 0.4)',
     },
     promptText: {
-        fontSize: 14,
+        fontSize: rfs(14),
         color: colors.text.black,
-        lineHeight: 20,
+        lineHeight: rfs(20),
     },
     entryTitle: {
-        fontSize: 18,
+        fontSize: rfs(18),
         fontWeight: '700',
         color: colors.text.black,
-        marginBottom: 12,
+        marginBottom: hpx(12),
     },
     contentText: {
-        fontSize: 15,
+        fontSize: rfs(15),
         color: colors.text.black,
-        lineHeight: 24,
+        lineHeight: rfs(24),
     },
 });
 

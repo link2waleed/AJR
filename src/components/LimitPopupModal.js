@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, Dimensions } from 'react-native';
 import { BlurView } from 'expo-blur';
 import { colors, typography, borderRadius, spacing } from '../theme';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth } = Dimensions.get('window');
 
@@ -47,9 +48,9 @@ const styles = StyleSheet.create({
         padding: spacing.xl,
         alignItems: 'center',
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 10 },
+        shadowOffset: { width: 0, height: hpx(10) },
         shadowOpacity: 0.15,
-        shadowRadius: 20,
+        shadowRadius: wpx(20),
         elevation: 10,
     },
     title: {
@@ -64,7 +65,7 @@ const styles = StyleSheet.create({
         color: colors.text.dark,
         textAlign: 'left',
         marginBottom: spacing.xl,
-        lineHeight: 26,
+        lineHeight: rfs(26),
         alignSelf: 'stretch',
     },
     upgradeButton: {

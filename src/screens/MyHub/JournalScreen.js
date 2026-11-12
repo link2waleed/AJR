@@ -5,6 +5,7 @@ import HomeGradient from '../../components/HomeGradient';
 import { colors, spacing, borderRadius, typography } from '../../theme';
 import FirebaseService from '../../services/FirebaseService';
 import { useFocusEffect } from '@react-navigation/native';
+import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
 
 
@@ -199,119 +200,119 @@ const styles = StyleSheet.create({
 
     scrollContent: {
         paddingHorizontal: spacing.lg,
-        paddingBottom: 100,
+        paddingBottom: hpx(100),
     },
     sectionTitle: {
-        fontSize: 18,
+        fontSize: rfs(18),
         fontWeight: '700',
         color: colors.text.black,
-        marginBottom: 12,
-        marginTop: 12,
+        marginBottom: hpx(12),
+        marginTop: hpx(12),
     },
     statsContainer: {
         flexDirection: 'row',
-        gap: 12,
-        marginBottom: 16,
+        gap: wpx(12),
+        marginBottom: hpx(16),
     },
     statCard: {
         flex: 1,
         backgroundColor: 'rgba(255,255,255,0.6)',
-        borderRadius: 16,
-        padding: 16,
+        borderRadius: wpx(16),
+        padding: wpx(16),
     },
     statHeader: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
-        marginBottom: 8,
+        gap: wpx(6),
+        marginBottom: hpx(8),
     },
     statLabel: {
-        fontSize: 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
     },
     statValue: {
-        fontSize: 32,
+        fontSize: rfs(32),
         fontWeight: 'bold',
         color: colors.text.black,
     },
     addButton: {
         backgroundColor: '#7A9181',
-        borderRadius: 16,
-        paddingVertical: 16,
+        borderRadius: wpx(16),
+        paddingVertical: hpx(16),
         alignItems: 'center',
-        marginBottom: 24,
+        marginBottom: hpx(24),
     },
     addButtonText: {
         color: '#FFFFFF',
-        fontSize: 16,
+        fontSize: rfs(16),
         fontWeight: '600',
     },
     entryCard: {
         backgroundColor: 'rgba(255,255,255,0.5)',
-        borderRadius: 16,
-        padding: 10,
-        marginBottom: 10,
+        borderRadius: wpx(16),
+        padding: wpx(10),
+        marginBottom: hpx(10),
     },
     entryHeader: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'flex-start',
-        marginBottom: 4,
+        marginBottom: hpx(4),
     },
     dateContainer: {
         flexDirection: 'row',
         alignItems: 'center',
     },
     dateDay: {
-        fontSize: 18,
+        fontSize: rfs(18),
         fontWeight: 'bold', // or use a serif font if available, e.g. fontFamily: 'serif'
         color: colors.text.black,
-        marginRight: 6,
+        marginRight: wpx(6),
         fontFamily: 'serif', // Trying serif to match the image style
     },
     dateRightColumn: {
         justifyContent: 'center',
     },
     dateMonth: {
-        fontSize: 10,
+        fontSize: rfs(10),
         fontWeight: 'bold',
         color: colors.text.black, // Darker color for month as per image
         marginBottom: 0,
     },
     dateWeekday: {
-        fontSize: 9,
+        fontSize: rfs(9),
         color: colors.text.grey,
     },
     deleteButton: {
-        padding: 4,
+        padding: wpx(4),
     },
     entryTitle: {
-        fontSize: 13,
+        fontSize: rfs(13),
         fontWeight: '600',
         color: colors.text.black,
-        marginBottom: 2,
+        marginBottom: hpx(2),
     },
     entryContent: {
-        fontSize: 11,
+        fontSize: rfs(11),
         color: colors.text.grey,
-        lineHeight: 16,
+        lineHeight: rfs(16),
     },
     bottomNav: {
         position: 'absolute',
-        bottom: 20,
+        bottom: hpx(20),
         left: spacing.lg,
         right: spacing.lg,
-        height: 70,
+        height: hpx(70),
         backgroundColor: '#FFFFFF',
-        borderRadius: 35,
+        borderRadius: wpx(35),
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-around',
         elevation: 5,
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
+        shadowOffset: { width: 0, height: hpx(2) },
         shadowOpacity: 0.1,
-        shadowRadius: 10,
+        shadowRadius: wpx(10),
     },
     navItem: {
         alignItems: 'center',
@@ -321,9 +322,9 @@ const styles = StyleSheet.create({
         // Active state
     },
     navLabel: {
-        fontSize: 10,
+        fontSize: rfs(10),
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     navLabelActive: {
         color: colors.primary.darkSage,

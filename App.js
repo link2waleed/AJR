@@ -3,6 +3,16 @@ import { View, ActivityIndicator, AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
+import {
+  LibreBaskerville_400Regular,
+  LibreBaskerville_700Bold,
+  LibreBaskerville_400Regular_Italic
+} from '@expo-google-fonts/libre-baskerville';
+import {
+  Jost_300Light,
+  Jost_400Regular,
+  Jost_500Medium
+} from '@expo-google-fonts/jost';
 
 import './src/services/FirebaseInit'; // Firebase init first
 import AppNavigator from './src/navigation/AppNavigator';
@@ -27,6 +37,10 @@ async function bootstrapNotifications() {
     }
     
     const info = await FirebaseService.getOnboardingInfo();
+    // Keep Asr school / calculation method / adjustments in sync with the account
+    // (restores them after a reinstall or on a new phone).
+    const PrayerTimeServiceForSync = require('./src/services/PrayerTimeService').default;
+    await PrayerTimeServiceForSync.syncSettingsFromAccount(info);
     const prayer = info?.prayer;
     if (!prayer) {
       console.log('[APP] No prayer settings found in database, skipping bootstrap');
@@ -87,13 +101,23 @@ async function bootstrapNotifications() {
 export default function App() {
   const [fontsLoaded] = useFonts({
     Uthmanic: require('./assets/fonts/Uthmanic.otf'),
+    LibreBaskerville_400Regular,
+    LibreBaskerville_700Bold,
+    LibreBaskerville_400Regular_Italic,
+    Jost_300Light,
+    Jost_400Regular,
+    Jost_500Medium,
   });
   const appStateRef = useRef(AppState.currentState);
 
   useEffect(() => {
     bootstrapNotifications();
-    // Register for push notifications and save FCM token
-    NotificationService.registerForPushNotifications();
+    // Save this device's FCM token on every sign-in and whenever it rotates
+    // (a one-off call at launch ran before auth was restored, leaving tokens unsaved/stale)
+    const stopPushTokenSync = NotificationService.startPushTokenSync();
+    // Clear badge on initial mount
+    NotificationService.clearBadge();
+    return stopPushTokenSync;
   }, []);
 
   useEffect(() => {
@@ -102,6 +126,8 @@ export default function App() {
       if (wasInBackground && nextState === 'active') {
         // Re-bootstrap on foreground so time/location changes re-schedule notifications.
         bootstrapNotifications();
+        // Clear badge on foreground
+        NotificationService.clearBadge();
       }
       appStateRef.current = nextState;
     });

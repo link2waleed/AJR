@@ -1,28 +1,29 @@
 // Spacing system for consistent layouts
-// Based on 4px grid
+// Based on 4px grid — scaled proportionally to screen width via wpx()
+import { wpx } from '../utils/responsive';
 
 export const spacing = {
-    xxs: 4,
-    xs: 8,
-    sm: 12,
-    md: 16,
-    lg: 24,
-    xl: 32,
-    xxl: 48,
-    xxxl: 64,
+    xxs: wpx(4),
+    xs: wpx(8),
+    sm: wpx(12),
+    md: wpx(16),
+    lg: wpx(24),
+    xl: wpx(32),
+    xxl: wpx(48),
+    xxxl: wpx(64),
 };
 
-// Border radius
+// Border radius — scaled proportionally to screen width
 export const borderRadius = {
-    sm: 8,
-    md: 12,
-    lg: 16,
-    xl: 24,
-    xxl: 32,
+    sm: wpx(8),
+    md: wpx(12),
+    lg: wpx(16),
+    xl: wpx(24),
+    xxl: wpx(32),
     full: 9999,
 };
 
-// Shadow presets
+// Shadow presets — unchanged (decorative, no layout impact)
 export const shadows = {
     sm: {
         shadowColor: '#000',

@@ -323,6 +323,7 @@ const AudioPlayerModal = ({ visible, title, onClose }) => {
 // Daily Adhkar Item
 
 import { filterJihad } from '../utils/textFilter';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const renderArabicTextWithSimpleFullStop = (text) => {
     if (!text) return null;
@@ -340,7 +341,7 @@ const renderArabicTextWithSimpleFullStop = (text) => {
                 <React.Fragment key={index}>
                     {part}
                     {index < parts.length - 1 && (
-                        <Text style={{ fontFamily: 'System', fontSize: 12 }}> ○ </Text>
+                        <Text style={{ fontFamily: 'System', fontSize: rfs(12) }}> ○ </Text>
                     )}
                 </React.Fragment>
             ))}
@@ -498,13 +499,13 @@ const HomeScreen = ({ navigation }) => {
     // Calculate individual ring progress percentages (with manual toggle support)
     const getQuranPercentage = () => {
         const goalSeconds = (quranStats.goalMinutes || 15) * 60;
-        const percentage = goalSeconds > 0 ? Math.min(Math.round((quranStats.seconds / goalSeconds) * 100), 100) : 0;
+        const percentage = goalSeconds > 0 ? Math.min(Math.floor((quranStats.seconds / goalSeconds) * 100), 100) : 0;
         return activityCompletion.quran ? 100 : percentage;
     };
 
     const getDhikrPercentage = () => {
         if (dhikrStats.totalGoal === 0) return 0;
-        const percentage = Math.min(Math.round((dhikrStats.totalCompleted / dhikrStats.totalGoal) * 100), 100);
+        const percentage = Math.min(Math.floor((dhikrStats.totalCompleted / dhikrStats.totalGoal) * 100), 100);
         return activityCompletion.dhikr ? 100 : percentage;
     };
 
@@ -620,6 +621,49 @@ const HomeScreen = ({ navigation }) => {
         };
     }, [calculatedProgress, overallProgress, currentRingPercentages]);
 
+    // Ring Reminder & Celebration Logic
+    useEffect(() => {
+        const handleRingReminders = async () => {
+            const currentUser = auth().currentUser;
+            if (!currentUser) return;
+
+            const todayStr = new Date().toISOString().split('T')[0];
+
+            if (calculatedProgress >= 100) {
+                // Cancel reminders since rings are complete
+                await NotificationService.cancelRingReminders();
+
+                // Check if we've already celebrated today
+                const alreadyCelebrated = await StorageService.hasRingsCelebratedToday(currentUser.uid, todayStr);
+                
+                if (!alreadyCelebrated) {
+                    Alert.alert(
+                        "🎉 Alhamdulillah!",
+                        "You’ve completed today’s AJR rings."
+                    );
+                    await StorageService.setRingsCelebratedToday(currentUser.uid, todayStr);
+                }
+            } else {
+                // If progress < 100, ensure reminders are armed
+                await NotificationService.scheduleRingReminders();
+
+                // Halfway celebration check
+                if (calculatedProgress >= 50) {
+                    const alreadyHalfwayCelebrated = await StorageService.hasRingsHalfwayCelebratedToday(currentUser.uid, todayStr);
+                    if (!alreadyHalfwayCelebrated) {
+                        Alert.alert(
+                            "Keep it up! 🚀",
+                            "You are halfway through your AJR rings. Finish strong today!"
+                        );
+                        await StorageService.setRingsHalfwayCelebratedToday(currentUser.uid, todayStr);
+                    }
+                }
+            }
+        };
+
+        handleRingReminders();
+    }, [calculatedProgress]);
+
     // ── Push data to iOS/Android Home Screen Widgets ──
     const lastWidgetDataRef = useRef(null);
 
@@ -691,37 +735,8 @@ const HomeScreen = ({ navigation }) => {
             hasSyncedNotificationsRef.current = true;
 
             try {
-                const info = await FirebaseService.getOnboardingInfo();
-                if (info?.prayer) {
-                    const { fajr, dhuhr, asr, maghrib, isha, soundMode } = info.prayer;
-                    const globalSoundMode = soundMode || 'athan';
-
-                    const parsePrayer = (val) => {
-                        if (val && typeof val === 'object') {
-                            return {
-                                enabled: val.enabled ?? false,
-                                soundMode: val.soundMode || globalSoundMode,
-                                reminderEnabled: val.reminderEnabled ?? false,
-                            };
-                        }
-                        return { enabled: val ?? false, soundMode: globalSoundMode, reminderEnabled: false };
-                    };
-
-                    const prayerSettings = {
-                        fajr: parsePrayer(fajr),
-                        dhuhr: parsePrayer(dhuhr),
-                        asr: parsePrayer(asr),
-                        maghrib: parsePrayer(maghrib),
-                        isha: parsePrayer(isha),
-                    };
-
-                    await NotificationService.schedulePrayerNotifications(
-                        prayerSettings,
-                        prayerData.timings,
-                        prayerData.timezone
-                    );
-                    console.log('✅ HomeScreen: Background notification sync complete');
-                }
+                const synced = await NotificationService.resyncPrayerNotifications();
+                if (synced) console.log('✅ HomeScreen: Background notification sync complete');
             } catch (error) {
                 console.error('HomeScreen: Error syncing notifications automatically:', error);
                 hasSyncedNotificationsRef.current = false; // allow retry
@@ -741,13 +756,22 @@ const HomeScreen = ({ navigation }) => {
             const today = new Date();
             // Use canonical local date key format
             const dateString = FirebaseService.getLocalDateKey(today);
-            const dateHash = dateString.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
+            
+            // Calculate continuous days since epoch to ensure sequential cycling
+            const [year, month, day] = dateString.split('-').map(Number);
+            const dateObj = new Date(Date.UTC(year, month - 1, day));
+            const daysSinceEpoch = Math.floor(dateObj.getTime() / 86400000);
 
-            // Filter valid hadiths that have both arabic and translation
-            const validHadiths = hadithsData.filter(item => item && item.arabic && item.translation);
+            // Filter valid hadiths that have both arabic and translation, and aren't just "Same as..."
+            const validHadiths = hadithsData.filter(item => 
+                item && 
+                item.arabic && 
+                item.translation && 
+                !item.translation.trim().toLowerCase().startsWith("same as")
+            );
 
-            // Circular loop: each day at 12am shows a different hadith
-            const hadithIndex = dateHash % validHadiths.length;
+            // Circular loop: each day shows a different hadith sequentially
+            const hadithIndex = daysSinceEpoch % validHadiths.length;
             const hadithItem = validHadiths[hadithIndex];
 
             if (hadithItem) {
@@ -809,17 +833,12 @@ const HomeScreen = ({ navigation }) => {
             const jStats = await FirebaseService.getJournalStats();
             setJournalStats(jStats);
 
-            // Dhikr Progress
-            const onboardingData = await FirebaseService.getOnboardingInfo();
-            if (onboardingData.dikar && Array.isArray(onboardingData.dikar)) {
-                const totalGoal = onboardingData.dikar.reduce((sum, dhikr) => sum + (dhikr.counter || 0), 0);
-                const dhikrProgress = await FirebaseService.getDhikrProgress();
-                // Cap each dhikr at its own target to prevent overflow counting
-                const totalCompleted = onboardingData.dikar.reduce((sum, item) => {
-                    return sum + Math.min(dhikrProgress[item.word] || 0, item.counter || 0);
-                }, 0);
-                setDhikrStats({ totalGoal, totalCompleted });
-            }
+            // NOTE: Dhikr progress is intentionally NOT fetched here.
+            // The real-time listenToDailyDhikr + listenToOnboardingInfo listeners
+            // are the authoritative source of truth for dhikr data.
+            // Fetching here caused a race condition where Firestore's offline cache
+            // could return yesterday's stale data and overwrite the correct state,
+            // especially on iOS where the cache is more aggressive.
         } catch (e) {
             console.error("Error refreshing stats", e);
         }
@@ -963,7 +982,7 @@ const HomeScreen = ({ navigation }) => {
             });
             setPrayerStats({ completed: 0, total: 5 });
             setQuranStats((prev) => ({ ...prev, seconds: 0 }));
-            setDhikrStats((prev) => ({ ...prev, totalCompleted: 0 }));
+            setDhikrStats((prev) => ({ ...prev, totalCompleted: 0, rawProgress: {} }));
             setJournalStats({ completedToday: false });
 
             getDuaOfTheDay();
@@ -1081,8 +1100,8 @@ const HomeScreen = ({ navigation }) => {
     };
 
     /**
-     * Recalculate next prayer based on location timezone (geolocation), not device time
-     * This ensures accuracy even if time passes without a component refresh
+     * Next prayer, from exact prayer instants (handles DST days and Isha after
+     * midnight). Sunrise is skipped.
      */
     const calculateNextPrayerByLocation = () => {
         if (!prayerData?.timings || !prayerData?.timezone) {
@@ -1091,53 +1110,14 @@ const HomeScreen = ({ navigation }) => {
                 time: prayerData?.nextPrayerTime || '--:--'
             };
         }
-
-        const timezone = prayerData.timezone;
-        const PRAYER_ORDER = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
-        const PRAYER_DISPLAY_NAMES = {
-            Fajr: 'Fajr',
-            Dhuhr: 'Dhuhr',
-            Asr: 'Asr',
-            Maghrib: 'Maghrib',
-            Isha: 'Isha',
-            Sunrise: 'Sunrise'
-        };
-
         try {
-            const now = new Date();
-            const nowInLocationTz = PrayerTimeService.parseTimeToDateWithTimezone(
-                `${new Intl.DateTimeFormat('en-US', {
-                    timeZone: timezone,
-                    hour: '2-digit',
-                    minute: '2-digit',
-                    hour12: false,
-                }).format(now)}`,
-                timezone,
-                now
-            );
-
-            for (const prayerName of PRAYER_ORDER) {
-                if (prayerName === 'Sunrise') continue; // Skip Sunrise
-
-                const prayerTimeStr = prayerData.timings[prayerName];
-                if (!prayerTimeStr) continue;
-
-                const prayerDate = PrayerTimeService.parseTimeToDateWithTimezone(prayerTimeStr, timezone, now);
-
-                if (prayerDate && nowInLocationTz && prayerDate > nowInLocationTz) {
-                    console.log(`✅ HomeScreen: Next prayer by geolocation (${timezone}): ${prayerName} at ${prayerTimeStr}`);
-                    return {
-                        name: PRAYER_DISPLAY_NAMES[prayerName] || prayerName,
-                        time: prayerTimeStr
-                    };
-                }
+            const { next } = PrayerTimeService.getStatusForData(prayerData, new Date());
+            if (!next) {
+                return { name: 'Fajr', time: prayerData.timings?.Fajr || '--:--' };
             }
-
-            // All prayers passed, next is tomorrow's Fajr
-            console.log(`✅ HomeScreen: All prayers passed, next is tomorrow's Fajr in ${timezone}`);
             return {
-                name: 'Fajr',
-                time: prayerData.timings?.Fajr || '--:--'
+                name: PrayerTimeService.PRAYER_DISPLAY_NAMES[next.name] || next.name,
+                time: PrayerTimeService.formatHHMM(next.at, prayerData.timezone),
             };
         } catch (error) {
             console.error('HomeScreen: Error calculating next prayer by location:', error);
@@ -1149,59 +1129,21 @@ const HomeScreen = ({ navigation }) => {
     };
 
     /**
-     * Calculate CURRENT prayer - which prayer is happening right now
-     * Returns which prayer window we're currently in (or null if between prayers)
+     * Current prayer window (Fajr lasts until Dhuhr here, matching the
+     * previous behaviour). Returns null before Fajr.
      */
     const calculateCurrentPrayer = () => {
         if (!prayerData?.timings || !prayerData?.timezone) {
             return null;
         }
-
-        const timezone = prayerData.timezone;
-        const PRAYER_ORDER = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
-
         try {
-            const now = new Date();
-            const nowFormatted = new Intl.DateTimeFormat('en-US', {
-                timeZone: timezone,
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: false,
-            }).format(now);
-
-            const nowInLocationTz = PrayerTimeService.parseTimeToDateWithTimezone(nowFormatted, timezone, now);
-
-            // Check which prayer window we're in
-            for (let i = 0; i < PRAYER_ORDER.length; i++) {
-                const currentPrayerName = PRAYER_ORDER[i];
-                const nextPrayerName = PRAYER_ORDER[i + 1];
-
-                const currentPrayerStr = prayerData.timings[currentPrayerName];
-                const nextPrayerStr = nextPrayerName ? prayerData.timings[nextPrayerName] : null;
-
-                if (!currentPrayerStr) continue;
-
-                const currentPrayerTime = PrayerTimeService.parseTimeToDateWithTimezone(currentPrayerStr, timezone, now);
-
-                let nextPrayerTime;
-                if (nextPrayerStr) {
-                    nextPrayerTime = PrayerTimeService.parseTimeToDateWithTimezone(nextPrayerStr, timezone, now);
-                } else {
-                    const tomorrow = new Date(now.getTime() + 24 * 60 * 60 * 1000);
-                    nextPrayerTime = PrayerTimeService.parseTimeToDateWithTimezone('00:00', timezone, tomorrow);
-                }
-
-                if (currentPrayerTime && nextPrayerTime && nowInLocationTz >= currentPrayerTime && nowInLocationTz < nextPrayerTime) {
-                    console.log(`🕌 HomeScreen: Current prayer (${timezone}): ${currentPrayerName} (${currentPrayerStr})`);
-                    return {
-                        name: currentPrayerName,
-                        time: currentPrayerStr,
-                        isCurrent: true
-                    };
-                }
-            }
-
-            return null;
+            const { current } = PrayerTimeService.getStatusForData(prayerData, new Date());
+            if (!current?.name || !prayerData.timings[current.name]) return null;
+            return {
+                name: current.name,
+                time: prayerData.timings[current.name],
+                isCurrent: true
+            };
         } catch (error) {
             console.error('HomeScreen: Error calculating current prayer by location:', error);
             return null;
@@ -1244,7 +1186,6 @@ const HomeScreen = ({ navigation }) => {
             return [];
         }
 
-        const timezone = prayerData.timezone;
         const PRAYER_ORDER = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
         const PRAYER_ICONS = {
             Fajr: 'sunrise',
@@ -1255,37 +1196,20 @@ const HomeScreen = ({ navigation }) => {
         };
 
         try {
-            // Get current time in location's timezone
             const now = new Date();
-            const nowFormatted = new Intl.DateTimeFormat('en-US', {
-                timeZone: timezone,
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: false,
-            }).format(now);
+            const instants = PrayerTimeService.getDayInstants(prayerData, now);
 
-            const nowInLocationTz = PrayerTimeService.parseTimeToDateWithTimezone(nowFormatted, timezone, now);
-
-            // Build prayer times array
-            const prayerTimes = PRAYER_ORDER.map((prayerName) => {
+            return PRAYER_ORDER.map((prayerName) => {
                 const prayerTimeStr = prayerData.timings[prayerName];
                 if (!prayerTimeStr) return null;
-
-                const prayerDate = PrayerTimeService.parseTimeToDateWithTimezone(prayerTimeStr, timezone, now);
-                const isUpcoming = prayerDate && nowInLocationTz && prayerDate > nowInLocationTz;
-
-                const [prayerHours, prayerMinutes] = prayerTimeStr.split(':').map(Number);
-                const time24 = `${prayerHours.toString().padStart(2, '0')}:${prayerMinutes.toString().padStart(2, '0')}`;
-
+                const prayerDate = instants[prayerName];
                 return {
                     name: prayerName,
-                    time: time24,
-                    isUpcoming,
+                    time: prayerTimeStr,
+                    isUpcoming: !!prayerDate && prayerDate > now,
                     icon: PRAYER_ICONS[prayerName],
                 };
             }).filter(p => p !== null);
-
-            return prayerTimes;
         } catch (error) {
             console.error('Error getting all prayer times:', error);
             return [];
@@ -1438,11 +1362,6 @@ const HomeScreen = ({ navigation }) => {
                         >
                             {displayData.name}
                         </Text>
-                        {isProUser && (
-                            <View style={styles.premiumPlusContainer}>
-                                <Text style={styles.premiumPlusText}>+</Text>
-                            </View>
-                        )}
                     </View>
                 </View>
                 <View style={styles.headerRight}>
@@ -1689,14 +1608,14 @@ const HomeScreen = ({ navigation }) => {
                 <View style={styles.ringsContent}>
                     {(!selectedActivities.prayers && !selectedActivities.quran && !selectedActivities.dhikr && !selectedActivities.journaling) ? (
                         <View style={{ alignItems: 'center', justifyContent: 'center', paddingVertical: spacing.xl, paddingHorizontal: spacing.md }}>
-                            <Text style={{ textAlign: 'center', color: colors.text.grey, marginBottom: spacing.xl, fontSize: isSmallDevice ? 13 : 15, lineHeight: 22 }}>
+                            <Text style={{ textAlign: 'center', color: colors.text.grey, marginBottom: spacing.xl, fontSize: rfs(15), lineHeight: rfs(22) }}>
                                 You're not tracking any activities. Tap below to add one.
                             </Text>
                             <TouchableOpacity
                                 style={{ backgroundColor: colors.primary.sage, paddingHorizontal: spacing.xl, paddingVertical: spacing.md, borderRadius: borderRadius.pill }}
                                 onPress={() => navigation.navigate('SelectActivities', { fromSettings: true })}
                             >
-                                <Text style={{ color: '#FFFFFF', fontWeight: typography.fontWeight.medium, fontSize: isSmallDevice ? 14 : 15 }}>My AJR Activities</Text>
+                                <Text style={{ color: '#FFFFFF', fontWeight: typography.fontWeight.medium, fontSize: rfs(15) }}>My AJR Activities</Text>
                             </TouchableOpacity>
                         </View>
                     ) : (
@@ -1847,7 +1766,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     greeting: {
-        fontSize: isSmallDevice ? 22 : 26,
+        fontSize: rfs(26),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.grey,
     },
@@ -1855,24 +1774,24 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         flexShrink: 1,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     userName: {
-        fontSize: isSmallDevice ? 18 : 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
     premiumPlusContainer: {
-        marginLeft: 4,
+        marginLeft: wpx(4),
         alignItems: 'center',
         justifyContent: 'center',
-        marginBottom: 2,
+        marginBottom: hpx(2),
     },
     premiumPlusText: {
-        fontSize: 18,
+        fontSize: rfs(18),
         fontWeight: '300',
         color: '#D4AF37', // Premium Gold
-        lineHeight: 22,
+        lineHeight: rfs(22),
         textShadowColor: 'rgba(212, 175, 55, 0.5)',
         textShadowOffset: { width: 0, height: 0 },
         textShadowRadius: 8,
@@ -1882,14 +1801,14 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     themeChangeIcon: {
-        width: 20,
-        height: 20,
+        width: wpx(20),
+        height: hpx(20),
     },
     headerIconButtonOutline: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
-        borderWidth: 1.5,
+        width: wpx(40),
+        height: hpx(40),
+        borderRadius: wpx(20),
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         backgroundColor: '#fff',
         alignItems: 'center',
@@ -1910,7 +1829,7 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.xl,
         padding: spacing.lg,
         marginBottom: spacing.lg,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
     },
     locationCardContent: {
@@ -1919,7 +1838,7 @@ const styles = StyleSheet.create({
     },
     locationLeft: { justifyContent: 'space-between' },
     locationCity: {
-        fontSize: isSmallDevice ? 15 : 17,
+        fontSize: rfs(17),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         marginBottom: spacing.xs,
@@ -1930,7 +1849,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center'
     },
     temperature: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         color: colors.text.black,
         marginLeft: spacing.xs,
         fontWeight: typography.fontWeight.bold,
@@ -1940,13 +1859,13 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between'
     },
     hijriDate: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
-        marginBottom: 2,
+        marginBottom: hpx(2),
     },
     gregorianDate: {
-        fontSize: isSmallDevice ? 13 : 15,
+        fontSize: rfs(15),
         color: colors.text.black,
         fontWeight: typography.fontWeight.medium,
     },
@@ -1955,11 +1874,11 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         marginTop: spacing.sm,
         paddingTop: spacing.sm,
-        borderTopWidth: 1,
+        borderTopWidth: wpx(1),
         borderTopColor: 'rgba(0,0,0,0.06)',
     },
     locationTapHintText: {
-        fontSize: 12,
+        fontSize: rfs(12),
         color: colors.primary.sage,
         marginLeft: spacing.xs,
         fontWeight: typography.fontWeight.medium,
@@ -1982,17 +1901,17 @@ const styles = StyleSheet.create({
     },
     // Small Refresh Icon Button (in prayer card)
     refreshIconButton: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
+        width: wpx(28),
+        height: hpx(28),
+        borderRadius: wpx(14),
         backgroundColor: 'rgba(255, 255, 255, 0.2)',
         alignItems: 'center',
         justifyContent: 'center',
         marginLeft: spacing.sm,
     },
     clockIcon: {
-        width: 20,
-        height: 20,
+        width: wpx(20),
+        height: hpx(20),
     },
     nextPrayerTextContainer: {
         flex: 1,
@@ -2000,12 +1919,12 @@ const styles = StyleSheet.create({
         
     },
     nextPrayerText: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.regular,
         color: "#FFFFFF"
     },
     nextPrayerTimezone: {
-        fontSize: isSmallDevice ? 11 : 12,
+        fontSize: rfs(12),
         color: 'rgba(255, 255, 255, 0.7)',
         marginTop: spacing.xxs,
         fontStyle: 'italic',
@@ -2016,11 +1935,11 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.lg,
         padding: spacing.lg,
         marginBottom: spacing.lg,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
     },
     prayerTimesTitle: {
-        fontSize: isSmallDevice ? 16 : 18,
+        fontSize: rfs(18),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         marginBottom: spacing.md,
@@ -2041,7 +1960,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.primary.sage,
     },
     prayerTimeItemBorder: {
-        borderBottomWidth: 1,
+        borderBottomWidth: wpx(1),
         borderBottomColor: colors.border.grey,
     },
     prayerTimeLeft: {
@@ -2050,9 +1969,9 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     prayerTimeIcon: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
+        width: wpx(36),
+        height: hpx(36),
+        borderRadius: wpx(18),
         backgroundColor: colors.primary.light,
         alignItems: 'center',
         justifyContent: 'center',
@@ -2062,7 +1981,7 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(255, 255, 255, 0.3)',
     },
     prayerTimeName: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
@@ -2074,16 +1993,16 @@ const styles = StyleSheet.create({
         alignItems: 'flex-end',
     },
     prayerTimeValue: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
     },
     prayerTimeValueUpcoming: {
         color: '#FFFFFF',
-        fontSize: isSmallDevice ? 16 : 18,
+        fontSize: rfs(18),
     },
     upcomingBadge: {
-        fontSize: 10,
+        fontSize: rfs(10),
         color: 'rgba(255, 255, 255, 0.8)',
         marginTop: spacing.xxs,
         fontWeight: typography.fontWeight.medium,
@@ -2093,9 +2012,9 @@ const styles = StyleSheet.create({
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.lg,
         padding: spacing.md,
-        paddingBottom: 40,
+        paddingBottom: hpx(40),
         marginBottom: spacing.md,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
     },
     duaCardInnerShadow: {
@@ -2103,7 +2022,7 @@ const styles = StyleSheet.create({
         bottom: 0,
         left: 0,
         right: 0,
-        height: 35,
+        height: hpx(35),
         borderBottomLeftRadius: borderRadius.lg,
         borderBottomRightRadius: borderRadius.lg,
     },
@@ -2114,58 +2033,58 @@ const styles = StyleSheet.create({
         marginBottom: spacing.sm,
     },
     heartIcon: {
-        width: 22,
-        height: 22,
+        width: wpx(22),
+        height: hpx(22),
     },
     duaTitle: {
-        fontSize: isSmallDevice ? 16 : 18,
+        fontSize: rfs(18),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
-        marginBottom:8
+        marginBottom:hpx(8)
     },
     duaArabic: {
-        fontSize: isSmallDevice ? 16 : 18,
+        fontSize: rfs(18),
         color: colors.text.grey,
         textAlign: 'right',
         marginBottom: spacing.sm,
-        lineHeight: 30,
+        lineHeight: rfs(30),
         fontFamily: 'Uthmanic',
     },
     duaArabicExpanded: {
-        fontSize: isSmallDevice ? 16 : 18,
+        fontSize: rfs(18),
         color: colors.text.grey,
         textAlign: 'right',
         marginBottom: spacing.md,
-        lineHeight: 30,
+        lineHeight: rfs(30),
         flexWrap: 'wrap',
         fontFamily: 'Uthmanic',
     },
     duaTransliteration: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         color: colors.text.grey,
         fontStyle: 'italic',
     },
     duaTransliterationExpanded: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         color: colors.text.grey,
         fontStyle: 'italic',
         marginBottom: spacing.md,
         flexWrap: 'wrap',
-        lineHeight: 20,
+        lineHeight: rfs(20),
     },
     duaTranslationExpanded: {
-        fontSize: isSmallDevice ? 15 : 16,
+        fontSize: rfs(16),
         color: colors.text.grey,
         marginBottom: spacing.md,
         flexWrap: 'wrap',
-        lineHeight: 22,
+        lineHeight: rfs(22),
         textAlign: 'left',
     },
     duaReferenceExpanded: {
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         color: colors.text.grey,
         flexWrap: 'wrap',
-        lineHeight: 18,
+        lineHeight: rfs(18),
         textAlign: 'left',
         flex: 1,
     },
@@ -2173,7 +2092,7 @@ const styles = StyleSheet.create({
         marginTop: spacing.xs,
         padding: spacing.sm,
         borderRadius: borderRadius.md,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: 'rgba(0,0,0,0.05)',
     },
     referenceRow: {
@@ -2181,15 +2100,15 @@ const styles = StyleSheet.create({
         alignItems: 'flex-start',
     },
     referenceIcon: {
-        marginTop: 2,
+        marginTop: hpx(2),
         marginRight: spacing.xs,
         opacity: 0.7,
     },
     duaTranslation: {
-        fontSize: isSmallDevice ? 15 : 16,
+        fontSize: rfs(16),
         color: colors.text.grey,
         fontStyle: 'italic',
-        lineHeight: 22,
+        lineHeight: rfs(22),
     },
     // Adhkar Card
     adhkarCard: {
@@ -2197,7 +2116,7 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.lg,
         overflow: 'hidden',
         marginBottom: spacing.md,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
     },
     adhkarHeader: {
@@ -2208,7 +2127,7 @@ const styles = StyleSheet.create({
         backgroundColor: 'transparent',
     },
     adhkarSectionTitle: {
-        fontSize: isSmallDevice ? 16 : 18,
+        fontSize: rfs(18),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
     },
@@ -2222,13 +2141,13 @@ const styles = StyleSheet.create({
         paddingHorizontal: spacing.lg,
     },
     adhkarItemBorder: {
-        borderBottomWidth: 1,
+        borderBottomWidth: wpx(1),
         borderBottomColor: colors.border.grey,
     },
     adhkarPlayButton: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
+        width: wpx(32),
+        height: hpx(32),
+        borderRadius: wpx(16),
         backgroundColor: colors.primary.sage,
         alignItems: 'center',
         justifyContent: 'center',
@@ -2238,13 +2157,13 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     adhkarTitle: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
-        marginBottom: 2,
+        marginBottom: hpx(2),
     },
     adhkarSubtitle: {
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         color: colors.text.grey,
     },
     // AJR Rings Card
@@ -2253,17 +2172,17 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.lg,
         padding: spacing.md,
         marginBottom: spacing.sm,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
     },
     ringsSectionTitle: {
-        fontSize: isSmallDevice ? 16 : 18,
+        fontSize: rfs(18),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         paddingHorizontal: spacing.xs,
     },
     ringsDivider: {
-        height: 1,
+        height: hpx(1),
         backgroundColor: colors.border.grey,
         marginTop: spacing.sm,
         marginBottom: spacing.sm,
@@ -2290,16 +2209,16 @@ const styles = StyleSheet.create({
         width: '100%',
     },
     legendCheck: {
-        width: 18,
-        height: 18,
-        borderRadius: 9,
-        borderWidth: 2,
+        width: wpx(18),
+        height: hpx(18),
+        borderRadius: wpx(9),
+        borderWidth: wpx(2),
         alignItems: 'center',
         justifyContent: 'center',
         marginRight: spacing.xxs,
     },
     legendLabel: {
-        fontSize: isSmallDevice ? 10 : 12,
+        fontSize: rfs(12),
         color: colors.text.black,
         flexShrink: 1,
     },
@@ -2312,28 +2231,28 @@ const styles = StyleSheet.create({
         paddingTop: spacing.md,
     },
     duaDetailsDivider: {
-        height: 1,
+        height: hpx(1),
         backgroundColor: colors.border.grey,
         marginBottom: spacing.md,
     },
     duaDetailsTitle: {
-        fontSize: isSmallDevice ? 14 : 15,
+        fontSize: rfs(15),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         marginBottom: spacing.sm,
     },
     duaDetailsText: {
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         color: colors.text.grey,
         marginBottom: spacing.xs,
-        lineHeight: 18,
+        lineHeight: rfs(18),
     },
     duaFooter: {
         position: 'absolute',
-        bottom: 4,
+        bottom: hpx(4),
         alignSelf: 'center',
-        width: 36,
-        height: 36,
+        width: wpx(36),
+        height: hpx(36),
         backgroundColor: 'transparent',
         justifyContent: 'center',
         alignItems: 'center',
@@ -2364,19 +2283,19 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     audioModalTitle: {
-        fontSize: isSmallDevice ? 18 : 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
     },
     audioModalSubtitle: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         color: colors.text.grey,
         marginTop: spacing.xxs,
     },
     audioCloseButton: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
+        width: wpx(32),
+        height: hpx(32),
+        borderRadius: wpx(16),
         backgroundColor: colors.primary.light,
         alignItems: 'center',
         justifyContent: 'center',
@@ -2387,9 +2306,9 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.xl,
     },
     audioPlayButton: {
-        width: 64,
-        height: 64,
-        borderRadius: 32,
+        width: wpx(64),
+        height: hpx(64),
+        borderRadius: wpx(32),
         backgroundColor: colors.primary.sage,
         alignItems: 'center',
         justifyContent: 'center',
@@ -2401,12 +2320,12 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     audioTime: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
     },
     audioTimeSlash: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         color: colors.text.grey,
         marginHorizontal: spacing.sm,
     },
@@ -2416,7 +2335,7 @@ const styles = StyleSheet.create({
     },
     audioSlider: {
         width: '100%',
-        height: 40,
+        height: hpx(40),
     },
 
     ytModalOverlay: {
@@ -2426,30 +2345,30 @@ const styles = StyleSheet.create({
     },
     ytModalContainer: {
         backgroundColor: '#1a1a1a',
-        borderTopLeftRadius: 20,
-        borderTopRightRadius: 20,
+        borderTopLeftRadius: wpx(20),
+        borderTopRightRadius: wpx(20),
         overflow: 'hidden',
-        paddingBottom: 20,
+        paddingBottom: hpx(20),
     },
     ytModalHeader: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingHorizontal: 16,
-        paddingVertical: 14,
+        paddingHorizontal: wpx(16),
+        paddingVertical: hpx(14),
         backgroundColor: '#111',
     },
     ytModalTitle: {
         color: '#fff',
-        fontSize: 16,
+        fontSize: rfs(16),
         fontWeight: '600',
         flex: 1,
-        marginRight: 10,
+        marginRight: wpx(10),
     },
     ytCloseButton: {
-        width: 34,
-        height: 34,
-        borderRadius: 17,
+        width: wpx(34),
+        height: hpx(34),
+        borderRadius: wpx(17),
         backgroundColor: 'rgba(255,255,255,0.15)',
         alignItems: 'center',
         justifyContent: 'center',

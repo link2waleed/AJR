@@ -25,7 +25,7 @@ import AJRRings from '../../components/AJRRings';
 import auth from '@react-native-firebase/auth';
 import challengesData from '../../data/challanges.json';
 import { useSubscription } from '../../context';
-import LimitPopupModal from '../../components/LimitPopupModal';
+import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 // Import notification icon
 
 
@@ -145,10 +145,9 @@ const CircleDetailScreen = ({ navigation, route }) => {
     const [loading, setLoading] = useState(true);
     const [showOptionsMenu, setShowOptionsMenu] = useState(false);
     const [actionLoading, setActionLoading] = useState(false);
-
-    const { isProUser } = useSubscription();
-    const [showLimitModal, setShowLimitModal] = useState(false);
-
+    const [nudges, setNudges] = useState([]);
+    const [showNudgeModal, setShowNudgeModal] = useState(false);
+    const [sendingNudge, setSendingNudge] = useState(false);
     // Group activity stats state
     const [memberActivityStats, setMemberActivityStats] = useState(null);
 
@@ -312,23 +311,45 @@ const CircleDetailScreen = ({ navigation, route }) => {
         fetchDetails();
     }, [circleId]);
 
+    useEffect(() => {
+        if (!circleId) return;
+        const unsubscribe = FirebaseService.listenToCircleNudges(circleId, (fetchedNudges) => {
+            setNudges(fetchedNudges);
+        });
+        return () => unsubscribe();
+    }, [circleId]);
+
+    const NUDGE_OPTIONS = [
+        "🌙 Hey everyone, let’s finish strong today.",
+        "🔥 Let’s keep the streak alive.",
+        "🤍 Every ring counts—keep going."
+    ];
+
+    const handleSendNudge = async (message) => {
+        try {
+            setSendingNudge(true);
+            const currentUser = auth().currentUser;
+            const memberMe = members.find(m => m.userId === currentUser?.uid);
+            const senderName = memberMe?.name || 'Someone';
+
+            await FirebaseService.sendCircleNudge(circleId, message, senderName);
+            setShowNudgeModal(false);
+        } catch (error) {
+            Alert.alert('Error', 'Failed to send nudge. Please try again.');
+        } finally {
+            setSendingNudge(false);
+        }
+    };
+
     const handleInviteFriends = () => {
         const isOwner = circleData?.createdBy === auth().currentUser?.uid;
         if (isOwner) {
-            if (!isProUser && members.length >= 8) {
-                setShowLimitModal(true);
-                return;
-            } else if (isProUser && members.length >= 25) {
-                Alert.alert('Circle Full', 'Your circle has reached its 25-person limit.');
+            if (members.length >= 15) {
+                Alert.alert('Circle Full', 'Your circle has reached its 15-member limit.');
                 return;
             }
         }
         setShowInviteModal(true);
-    };
-
-    const handleUpgrade = () => {
-        setShowLimitModal(false);
-        navigation.navigate('Subscription', { variant: 'circle' });
     };
 
     // === AJR Rings Firebase Listeners (same as HomeScreen) ===
@@ -489,10 +510,13 @@ const CircleDetailScreen = ({ navigation, route }) => {
     };
 
     const handleApproveRequest = async (member) => {
+        // Optimistic UI Update
+        setPendingMembers(prev => prev.filter(m => m.id !== member.id));
+        setMembers(prev => [...prev, { ...member, status: 'approved' }]);
+        setCircleData(prev => prev ? { ...prev, memberCount: (prev.memberCount || members.length) + 1 } : prev);
+
         try {
             await FirebaseService.approveJoinRequest(circleId, member.id);
-            setPendingMembers(prev => prev.filter(m => m.id !== member.id));
-            setMembers(prev => [...prev, { ...member, status: 'approved' }]);
             WidgetService.invalidateCircleCache();
             // Refresh group stats + ring averages so UI updates immediately
             Promise.all([
@@ -503,6 +527,10 @@ const CircleDetailScreen = ({ navigation, route }) => {
                 setCircleRingAverages(averages);
             }).catch(() => { });
         } catch (error) {
+            // Revert on error
+            setPendingMembers(prev => [...prev, member]);
+            setMembers(prev => prev.filter(m => m.id !== member.id));
+            setCircleData(prev => prev ? { ...prev, memberCount: Math.max(0, (prev.memberCount || members.length) - 1) } : prev);
             Alert.alert('Error', error.message || 'Failed to approve request.');
         }
     };
@@ -517,10 +545,13 @@ const CircleDetailScreen = ({ navigation, route }) => {
                     text: 'Decline',
                     style: 'destructive',
                     onPress: async () => {
+                        // Optimistic UI Update
+                        setPendingMembers(prev => prev.filter(m => m.id !== member.id));
                         try {
                             await FirebaseService.declineJoinRequest(circleId, member.id);
-                            setPendingMembers(prev => prev.filter(m => m.id !== member.id));
                         } catch (error) {
+                            // Revert on error
+                            setPendingMembers(prev => [...prev, member]);
                             Alert.alert('Error', error.message || 'Failed to decline request.');
                         }
                     },
@@ -532,7 +563,7 @@ const CircleDetailScreen = ({ navigation, route }) => {
     const handleShareInvite = async () => {
         try {
             await Share.share({
-                message: `Assalamu Alaikum! 🌙\n\nJoin my circle "${circleData?.name}" on AJR app!\n\n📋 Invite Code: ${inviteCode}\n\nOpen the AJR app → My Circle → Join Circle → paste the code above.\n\nDownload AJR: https://apps.apple.com/app/ajr/id6744145554`,
+                message: `Assalamu Alaikum! 🌙\n\nJoin my circle "${circleData?.name}" on AJR app!\n\n📋 Invite Code: ${inviteCode}\n\nOpen the AJR app → My Circle → Join Circle → paste the code above.\n\nDownload AJR: https://apps.apple.com/app/ajr-deen-accountability/id6758246710`,
             });
         } catch (e) {
             console.error('Share error:', e);
@@ -762,20 +793,37 @@ const CircleDetailScreen = ({ navigation, route }) => {
                 </View>
 
                 {/* Encouragement Actions */}
-                {/* <View style={styles.section}>
+                {/* Encouragement Actions / Nudges */}
+                <View style={styles.section}>
                     <View style={styles.encouragementCard}>
-                        <Text style={styles.sectionTitle}>Encouragement Actions</Text>
-                        <View style={styles.chipsContainer}>
-                            {encouragementActions.map((action, index) => (
-                                <EncouragementChip
-                                    key={index}
-                                    text={action}
-                                    onPress={() => console.log('Send:', action)}
-                                />
-                            ))}
+                        <View style={styles.challengeHeaderRow}>
+                            <Text style={styles.sectionTitle}>Group Encouragement</Text>
+                            <TouchableOpacity
+                                style={styles.activeBadge}
+                                onPress={() => setShowNudgeModal(true)}
+                            >
+                                <Text style={styles.activeBadgeText}>+ Send Nudge</Text>
+                            </TouchableOpacity>
                         </View>
+                        <View style={styles.Divider} />
+
+                        {nudges.length > 0 ? (
+                            <View style={styles.nudgesList}>
+                                {nudges.map((nudge) => {
+                                    const isMe = nudge.senderId === auth().currentUser?.uid;
+                                    return (
+                                        <View key={nudge.id} style={[styles.nudgeBubble, isMe ? styles.nudgeBubbleMe : styles.nudgeBubbleOther]}>
+                                            {!isMe && <Text style={styles.nudgeSenderName}>{nudge.senderName}</Text>}
+                                            <Text style={styles.nudgeText}>{nudge.message}</Text>
+                                        </View>
+                                    );
+                                })}
+                            </View>
+                        ) : (
+                            <Text style={styles.noNudgesText}>No nudges yet. Be the first to encourage the group!</Text>
+                        )}
                     </View>
-                </View> */}
+                </View>
 
                 {/* Weekly Challenge */}
                 {currentChallenge && (
@@ -925,7 +973,7 @@ const CircleDetailScreen = ({ navigation, route }) => {
                 </Modal>
 
                 {/* Footer Message */}
-                <View style={styles.footerContainer}>
+                {/* <View style={styles.footerContainer}>
                     <View style={styles.footerIconContainer}>
                         <Image
                             source={require('../../../assets/images/habits.png')}
@@ -936,15 +984,39 @@ const CircleDetailScreen = ({ navigation, route }) => {
                     <Text style={styles.footerText}>
                         Every effort counts. May Allah accept from all of us.
                     </Text>
-                </View>
+                </View> */}
 
-                <LimitPopupModal
-                    visible={showLimitModal}
-                    title="Circle Full"
-                    message="Your circle has reached its 8-person limit. Upgrade to AJR+ to continue growing your circle."
-                    onClose={() => setShowLimitModal(false)}
-                    onUpgrade={handleUpgrade}
-                />
+                {/* Nudge Selection Modal */}
+                <Modal
+                    visible={showNudgeModal}
+                    transparent={true}
+                    animationType="slide"
+                    onRequestClose={() => setShowNudgeModal(false)}
+                >
+                    <View style={styles.nudgeModalOverlay}>
+                        <View style={styles.nudgeModalContainer}>
+                            <View style={styles.nudgeModalHeader}>
+                                <Text style={styles.nudgeModalTitle}>Send Encouragement</Text>
+                                <TouchableOpacity onPress={() => setShowNudgeModal(false)}>
+                                    <Ionicons name="close" size={24} color={colors.text.black} />
+                                </TouchableOpacity>
+                            </View>
+                            <Text style={styles.nudgeModalSubtitle}>Choose a message to send to the group</Text>
+
+                            {NUDGE_OPTIONS.map((option, index) => (
+                                <TouchableOpacity
+                                    key={index}
+                                    style={styles.nudgeOptionBtn}
+                                    onPress={() => handleSendNudge(option)}
+                                    disabled={sendingNudge}
+                                >
+                                    <Text style={styles.nudgeOptionText}>{option}</Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                    </View>
+                </Modal>
+
             </ScrollView>
         </LinearGradient>
     );
@@ -970,13 +1042,13 @@ const styles = StyleSheet.create({
         marginBottom: spacing.lg,
     },
     backButton: {
-        width: 40,
-        height: 40,
+        width: wpx(40),
+        height: hpx(40),
         alignItems: 'center',
         justifyContent: 'center',
     },
     headerTitle: {
-        fontSize: isSmallDevice ? 18 : 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
     },
@@ -991,7 +1063,7 @@ const styles = StyleSheet.create({
         flex: 1,
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.lg,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         paddingVertical: spacing.md,
         paddingHorizontal: spacing.sm,
@@ -1002,21 +1074,21 @@ const styles = StyleSheet.create({
         marginBottom: spacing.xs,
     },
     statValue: {
-        fontSize: isSmallDevice ? 18 : 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.bold,
         color: colors.text.black,
     },
     statLabel: {
         fontSize: typography.fontSize.xs,
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     // Section
     section: {
         marginBottom: spacing.md,
     },
     sectionTitle: {
-        fontSize: isSmallDevice ? 15 : 17,
+        fontSize: rfs(17),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         marginBottom: spacing.md,
@@ -1025,24 +1097,24 @@ const styles = StyleSheet.create({
     progressCard: {
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.lg,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         padding: spacing.md,
     },
     progressSectionTitle: {
-        fontSize: isSmallDevice ? 16 : 18,
+        fontSize: rfs(18),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
 
     },
     progressDivider: {
-        height: 1,
+        height: hpx(1),
         backgroundColor: colors.border.grey,
         marginTop: spacing.sm,
         marginBottom: spacing.sm,
     },
     Divider: {
-        height: 1,
+        height: hpx(1),
         backgroundColor: colors.border.grey,
         marginBottom: spacing.sm,
         marginHorizontal: spacing.xxs
@@ -1069,13 +1141,13 @@ const styles = StyleSheet.create({
         width: '100%',
     },
     legendDot: {
-        width: 12,
-        height: 12,
-        borderRadius: 6,
+        width: wpx(12),
+        height: hpx(12),
+        borderRadius: wpx(6),
         marginRight: spacing.sm,
     },
     legendText: {
-        fontSize: isSmallDevice ? 10 : 12,
+        fontSize: rfs(12),
         color: colors.text.black,
         flexShrink: 1,
     },
@@ -1086,7 +1158,7 @@ const styles = StyleSheet.create({
     groupStatsCard: {
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.xl,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         padding: spacing.md,
     },
@@ -1094,13 +1166,13 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         paddingVertical: spacing.sm + 2,
-        // borderBottomWidth: 1,
+        // borderBottomWidth: wpx(1),
         // borderBottomColor: colors.border.light,
     },
     groupStatIconCircle: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
+        width: wpx(32),
+        height: hpx(32),
+        borderRadius: wpx(16),
         alignItems: 'center',
         justifyContent: 'center',
         marginRight: spacing.sm,
@@ -1109,10 +1181,10 @@ const styles = StyleSheet.create({
         flex: 1,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 4,
+        gap: wpx(4),
     },
     groupStatCount: {
-        fontSize: isSmallDevice ? 15 : 17,
+        fontSize: rfs(17),
         fontWeight: typography.fontWeight.bold,
         color: colors.text.black,
     },
@@ -1121,7 +1193,7 @@ const styles = StyleSheet.create({
         color: colors.text.dark,
     },
     expandedMemberList: {
-        paddingLeft: 44,
+        paddingLeft: wpx(44),
         paddingBottom: spacing.sm,
     },
     expandedMemberRow: {
@@ -1130,9 +1202,9 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.xxs + 2,
     },
     expandedMemberDot: {
-        width: 6,
-        height: 6,
-        borderRadius: 3,
+        width: wpx(6),
+        height: hpx(6),
+        borderRadius: wpx(3),
         backgroundColor: colors.primary.sage,
         marginRight: spacing.sm,
     },
@@ -1144,7 +1216,7 @@ const styles = StyleSheet.create({
     encouragementCard: {
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.xl,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         padding: spacing.md,
     },
@@ -1159,7 +1231,7 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.sm,
         paddingVertical: spacing.xs,
         paddingHorizontal: spacing.md,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: colors.border.grey,
     },
     encouragementChipText: {
@@ -1170,7 +1242,7 @@ const styles = StyleSheet.create({
     challengeCard: {
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.xl,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         padding: spacing.md,
     },
@@ -1188,9 +1260,9 @@ const styles = StyleSheet.create({
         marginBottom: spacing.md,
     },
     challengeIconContainer: {
-        width: 36,
-        height: 36,
-        borderRadius: 8,
+        width: wpx(36),
+        height: hpx(36),
+        borderRadius: wpx(8),
         backgroundColor: colors.cards.mint,
         alignItems: 'center',
         justifyContent: 'center',
@@ -1200,19 +1272,19 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     challengeTitle: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
-        marginBottom: 2,
+        marginBottom: hpx(2),
     },
     challengeWeekLabel: {
         fontSize: typography.fontSize.xs,
         color: colors.text.grey,
     },
     challengeGuidance: {
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         color: colors.text.dark,
-        lineHeight: isSmallDevice ? 18 : 20,
+        lineHeight: rfs(20),
         marginBottom: spacing.md,
     },
     challengeTextContainer: {
@@ -1226,10 +1298,10 @@ const styles = StyleSheet.create({
     },
     challengeText: {
         flex: 1,
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
-        lineHeight: isSmallDevice ? 18 : 20,
+        lineHeight: rfs(20),
     },
     activeBadge: {
         backgroundColor: colors.cards.mint,
@@ -1258,22 +1330,22 @@ const styles = StyleSheet.create({
         color: colors.text.grey,
     },
     challengeProgressBarContainer: {
-        height: 6,
+        height: hpx(6),
         backgroundColor: colors.border.light,
-        borderRadius: 3,
+        borderRadius: wpx(3),
         overflow: 'hidden',
         marginBottom: spacing.md,
     },
     challengeProgressBar: {
         height: '100%',
         backgroundColor: colors.primary.sage,
-        borderRadius: 3,
+        borderRadius: wpx(3),
     },
     joinChallengeButton: {
         flexDirection: 'row',
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.lg,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: colors.border.grey,
         paddingVertical: spacing.sm,
         alignItems: 'center',
@@ -1296,12 +1368,12 @@ const styles = StyleSheet.create({
     intentionCard: {
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.xl,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         padding: spacing.md,
     },
     intentionTitle: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         marginBottom: spacing.md,
@@ -1317,7 +1389,7 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.sm,
         paddingVertical: spacing.xs,
         paddingHorizontal: spacing.md,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: colors.border.grey,
     },
     intentionChipSelected: {
@@ -1336,7 +1408,7 @@ const styles = StyleSheet.create({
     memberCard: {
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.xl,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         padding: spacing.md,
     },
@@ -1346,9 +1418,9 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.sm,
     },
     memberAvatar: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
+        width: wpx(32),
+        height: hpx(32),
+        borderRadius: wpx(16),
         backgroundColor: colors.primary.light,
         alignItems: 'center',
         justifyContent: 'center',
@@ -1392,20 +1464,20 @@ const styles = StyleSheet.create({
         padding: spacing.md,
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.xl,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
     },
     footerIconContainer: {
-        width: 32,
-        height: 32,
-        borderRadius: 8,
+        width: wpx(32),
+        height: hpx(32),
+        borderRadius: wpx(8),
         backgroundColor: colors.cards.mint,
         alignItems: 'center',
         justifyContent: 'center',
     },
     footerIcon: {
-        width: 20,
-        height: 20,
+        width: wpx(20),
+        height: hpx(20),
     },
     footerText: {
         fontSize: typography.fontSize.sm,
@@ -1425,10 +1497,10 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.xl,
         padding: spacing.lg,
         width: '100%',
-        maxWidth: 340,
+        maxWidth: wpx(340),
     },
     modalTitle: {
-        fontSize: isSmallDevice ? 18 : 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         textAlign: 'center',
@@ -1454,7 +1526,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: spacing.md,
         paddingVertical: spacing.md,
         marginBottom: spacing.lg,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: colors.border.light,
     },
     modalLinkText: {
@@ -1481,12 +1553,12 @@ const styles = StyleSheet.create({
     adminBadge: {
         backgroundColor: colors.cards.mint,
         borderRadius: borderRadius.sm,
-        paddingVertical: 2,
+        paddingVertical: hpx(2),
         paddingHorizontal: spacing.xs,
         marginLeft: spacing.xs,
     },
     adminBadgeText: {
-        fontSize: 10,
+        fontSize: rfs(10),
         fontWeight: typography.fontWeight.medium,
         color: colors.primary.sage,
     },
@@ -1503,14 +1575,14 @@ const styles = StyleSheet.create({
     },
     pendingBadge: {
         backgroundColor: '#FF6B6B20',
-        borderRadius: 12,
-        width: 24,
-        height: 24,
+        borderRadius: wpx(12),
+        width: wpx(24),
+        height: hpx(24),
         alignItems: 'center',
         justifyContent: 'center',
     },
     pendingBadgeText: {
-        fontSize: 12,
+        fontSize: rfs(12),
         fontWeight: typography.fontWeight.bold,
         color: '#FF6B6B',
     },
@@ -1526,22 +1598,99 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     approveButton: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
+        width: wpx(32),
+        height: hpx(32),
+        borderRadius: wpx(16),
         backgroundColor: colors.primary.sage,
         alignItems: 'center',
         justifyContent: 'center',
         marginLeft: spacing.xs,
     },
     declineButton: {
-        width: 32,
-        height: 32,
-        borderRadius: 16,
+        width: wpx(32),
+        height: hpx(32),
+        borderRadius: wpx(16),
         backgroundColor: colors.border.light,
         alignItems: 'center',
         justifyContent: 'center',
         marginLeft: spacing.xs,
+    },
+    // Nudges
+    nudgesList: {
+        marginTop: spacing.sm,
+        gap: spacing.sm,
+    },
+    noNudgesText: {
+        fontSize: typography.fontSize.sm,
+        color: colors.text.grey,
+        textAlign: 'center',
+        marginVertical: spacing.md,
+    },
+    nudgeBubble: {
+        padding: spacing.md,
+        borderRadius: borderRadius.lg,
+        maxWidth: '85%',
+    },
+    nudgeBubbleMe: {
+        backgroundColor: colors.cards.mint,
+        alignSelf: 'flex-end',
+        borderBottomRightRadius: wpx(4),
+    },
+    nudgeBubbleOther: {
+        backgroundColor: '#f0f0f0',
+        alignSelf: 'flex-start',
+        borderBottomLeftRadius: wpx(4),
+    },
+    nudgeSenderName: {
+        fontSize: rfs(11),
+        color: colors.text.grey,
+        marginBottom: hpx(2),
+        fontWeight: typography.fontWeight.medium,
+    },
+    nudgeText: {
+        fontSize: typography.fontSize.sm,
+        color: colors.text.black,
+    },
+    nudgeModalOverlay: {
+        flex: 1,
+        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        justifyContent: 'flex-end',
+    },
+    nudgeModalContainer: {
+        backgroundColor: '#fff',
+        borderTopLeftRadius: borderRadius.xl,
+        borderTopRightRadius: borderRadius.xl,
+        padding: spacing.lg,
+        paddingBottom: spacing.xxl * 2,
+    },
+    nudgeModalHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: spacing.xs,
+    },
+    nudgeModalTitle: {
+        fontSize: rfs(20),
+        fontWeight: typography.fontWeight.semibold,
+        color: colors.text.black,
+    },
+    nudgeModalSubtitle: {
+        fontSize: typography.fontSize.sm,
+        color: colors.text.grey,
+        marginBottom: spacing.lg,
+    },
+    nudgeOptionBtn: {
+        backgroundColor: colors.primary.light,
+        borderWidth: wpx(1.5),
+        borderColor: colors.border.light,
+        borderRadius: borderRadius.lg,
+        padding: spacing.md,
+        marginBottom: spacing.md,
+    },
+    nudgeOptionText: {
+        fontSize: typography.fontSize.md,
+        color: colors.text.dark,
+        fontWeight: typography.fontWeight.medium,
     },
 });
 

@@ -26,7 +26,8 @@ const PrayerTimesScreen = ({ navigation }) => {
     const [notificationStates, setNotificationStates] = useState({});
     const [currentTime, setCurrentTime] = useState(new Date());
     const [selectedDate, setSelectedDate] = useState(new Date());
-    const [selectedSchool, setSelectedSchool] = useState(1); // 0 = Shafi, 1 = Hanafi
+    // null = use the saved setting / regional default (resolved by PrayerTimeService)
+    const [selectedSchool, setSelectedSchool] = useState(null);
     const schoolLoadedRef = React.useRef(false);
     const didFocusRef = React.useRef(false);
 
@@ -62,6 +63,9 @@ const PrayerTimesScreen = ({ navigation }) => {
                 gregorianDate: cachedSummary?.gregorianDate || '',
                 timings: fullData.timings,
                 timezone: fullData.timezone || 'UTC',
+                instants: fullData.instants || null,
+                nextFajrAt: fullData.nextFajrAt || null,
+                previousIshaAt: fullData.previousIshaAt || null,
                 nextPrayer: cachedSummary?.nextPrayer || '',
                 nextPrayerTime: cachedSummary?.nextPrayerTime || '',
                 maghribTime: fullData.timings?.Maghrib || '',
@@ -115,7 +119,8 @@ const PrayerTimesScreen = ({ navigation }) => {
             } catch (error) {
                 console.error('Error initializing screen:', error);
                 schoolLoadedRef.current = true;
-                await loadPrayerTimes(new Date(), 1);
+                const school = await StorageService.getSchoolPreference();
+                await loadPrayerTimes(new Date(), school);
             }
         };
 
@@ -201,7 +206,9 @@ const PrayerTimesScreen = ({ navigation }) => {
 
             // Fetch prayer times for specific date
             console.log('Fetching prayer times from API...');
-            const data = await PrayerTimeService.getCompletePrayerData(lat, lng, date, schoolOverride ?? selectedSchool);
+            // School is resolved from saved settings inside the service, so a stale
+            // React state value can never put the wrong Asr on screen or in the cache.
+            const data = await PrayerTimeService.getCompletePrayerData(lat, lng, date);
             console.log('Prayer data received:', data);
 
             if (!data) {
@@ -252,7 +259,8 @@ const PrayerTimesScreen = ({ navigation }) => {
     const handleSchoolChange = async (school) => {
         setSelectedSchool(school);
         await StorageService.saveSchoolPreference(school);
-        console.log('🕌 School preference changed to:', school === 0 ? 'Shafi' : 'Hanafi');
+        await PrayerTimeService.applySettingsChange(); // recalc + reschedule notifications
+        console.log('🕌 School preference changed to:', school === 0 ? 'Standard' : 'Hanafi');
     };
 
     const toggleNotification = (prayerName) => {
@@ -269,117 +277,37 @@ const PrayerTimesScreen = ({ navigation }) => {
     const getNextPrayerInfo = () => {
         if (!prayerData || !prayerData.timings || !prayerData.timezone) return null;
 
-        // Use location's timezone (same as HomeScreen for sync)
-        const timezone = prayerData.timezone;
-
         try {
-            // Get current time in location's timezone
+            // Exact instants → correct across DST changes and Isha after midnight
             const now = currentTime;
-            const formatter = new Intl.DateTimeFormat('en-US', {
-                timeZone: timezone,
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                hour12: false,
-            });
-
-            const parts = formatter.formatToParts(now);
-            const tzYear = parseInt(parts.find(p => p.type === 'year').value, 10);
-            const tzMonth = parseInt(parts.find(p => p.type === 'month').value, 10) - 1;
-            const tzDay = parseInt(parts.find(p => p.type === 'day').value, 10);
-            const tzHours = parseInt(parts.find(p => p.type === 'hour').value, 10);
-            const tzMinutes = parseInt(parts.find(p => p.type === 'minute').value, 10);
-            const tzSeconds = parseInt(parts.find(p => p.type === 'second').value, 10);
-
-            const currentSeconds = tzHours * 3600 + tzMinutes * 60 + tzSeconds;
-
-            const prayerOrder = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
-
-            for (const prayer of prayerOrder) {
-                const timeString = prayerData.timings[prayer];
-                if (!timeString) continue;
-
-                const [hours, minutes] = timeString.split(':').map(Number);
-                const prayerSeconds = hours * 3600 + minutes * 60;
-
-                if (prayerSeconds > currentSeconds) {
-                    const diffSeconds = prayerSeconds - currentSeconds;
-                    const hoursLeft = Math.floor(diffSeconds / 3600);
-                    const minutesLeft = Math.floor((diffSeconds % 3600) / 60);
-                    const secondsLeft = diffSeconds % 60;
-
-                    // Format countdown like "starts in 14m 18s" or "starts in 2h 14m 18s"
-                    let countdownText = 'starts in ';
-                    if (hoursLeft > 0) {
-                        countdownText += `${hoursLeft}h `;
-                    }
-                    if (minutesLeft > 0 || hoursLeft > 0) {
-                        countdownText += `${minutesLeft}m `;
-                    }
-                    countdownText += `${secondsLeft}s`;
-
-                    console.log(`🕌 PrayerTimesScreen: Highlighting next prayer (${timezone}): ${prayer} at ${timeString}`);
-
-                    return {
-                        name: prayer,
-                        time: timeString,
-                        countdown: countdownText
-                    };
-                }
+            const { next } = PrayerTimeService.getStatusForData(prayerData, now);
+            if (!next) {
+                return { name: 'Fajr', time: prayerData.timings.Fajr, countdown: 'tomorrow' };
             }
 
-            // If no prayer left today, return Fajr for tomorrow
+            const diffSeconds = Math.max(0, Math.floor((next.at.getTime() - now.getTime()) / 1000));
+            const hoursLeft = Math.floor(diffSeconds / 3600);
+            const minutesLeft = Math.floor((diffSeconds % 3600) / 60);
+            const secondsLeft = diffSeconds % 60;
+
+            // Format countdown like "starts in 14m 18s" or "starts in 2h 14m 18s"
+            let countdownText = 'starts in ';
+            if (hoursLeft > 0) {
+                countdownText += `${hoursLeft}h `;
+            }
+            if (minutesLeft > 0 || hoursLeft > 0) {
+                countdownText += `${minutesLeft}m `;
+            }
+            countdownText += `${secondsLeft}s`;
+
             return {
-                name: 'Fajr',
-                time: prayerData.timings.Fajr,
-                countdown: 'tomorrow'
+                name: next.name,
+                time: PrayerTimeService.formatHHMM(next.at, prayerData.timezone),
+                countdown: countdownText,
             };
         } catch (error) {
-            console.error('Error getting next prayer info with timezone:', error);
-            // Fallback to device time if timezone processing fails
-            const now = currentTime;
-            const currentSeconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
-
-            const prayerOrder = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
-
-            for (const prayer of prayerOrder) {
-                const timeString = prayerData.timings[prayer];
-                if (!timeString) continue;
-
-                const [hours, minutes] = timeString.split(':').map(Number);
-                const prayerSeconds = hours * 3600 + minutes * 60;
-
-                if (prayerSeconds > currentSeconds) {
-                    const diffSeconds = prayerSeconds - currentSeconds;
-                    const hoursLeft = Math.floor(diffSeconds / 3600);
-                    const minutesLeft = Math.floor((diffSeconds % 3600) / 60);
-                    const secondsLeft = diffSeconds % 60;
-
-                    let countdownText = 'starts in ';
-                    if (hoursLeft > 0) {
-                        countdownText += `${hoursLeft}h `;
-                    }
-                    if (minutesLeft > 0 || hoursLeft > 0) {
-                        countdownText += `${minutesLeft}m `;
-                    }
-                    countdownText += `${secondsLeft}s`;
-
-                    return {
-                        name: prayer,
-                        time: timeString,
-                        countdown: countdownText
-                    };
-                }
-            }
-
-            return {
-                name: 'Fajr',
-                time: prayerData.timings.Fajr,
-                countdown: 'tomorrow'
-            };
+            console.error('Error getting next prayer info:', error);
+            return { name: 'Fajr', time: prayerData.timings.Fajr, countdown: 'tomorrow' };
         }
     };
 
@@ -589,6 +517,11 @@ const PrayerTimesScreen = ({ navigation }) => {
                                     <Text style={styles.dateHijri}>
                                         {prayerData.hijriDate ? `${prayerData.hijriDate} AH` : 'Hijri Date'}
                                     </Text>
+                                    {prayerData.method?.label ? (
+                                        <Text style={styles.dateHijri} numberOfLines={1}>
+                                            {prayerData.method.label}
+                                        </Text>
+                                    ) : null}
                                 </View>
                             </View>
                         )}

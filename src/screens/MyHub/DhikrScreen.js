@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Animated, Dimensions, Image } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView, Animated, Dimensions, Image, ScrollView } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Svg, { Circle } from 'react-native-svg';
 import { useSpeech } from '../../hooks/useSpeech';
@@ -8,11 +8,12 @@ import { colors, spacing, borderRadius, typography } from '../../theme';
 import FirebaseService from '../../services/FirebaseService';
 import auth from '@react-native-firebase/auth'; // Keep auth if used
 import { filterJihad } from '../../utils/textFilter';
+import { wp, hp, fs, wpx, hpx } from '../../utils/responsive';
 
 
-const { width } = Dimensions.get('window');
-const CIRCLE_SIZE = width * 0.65;
-const STROKE_WIDTH = 18;
+const { width, height } = Dimensions.get('window');
+const CIRCLE_SIZE = Math.min(width * 0.55, hp(30));
+const STROKE_WIDTH = wpx(18);
 const RADIUS = (CIRCLE_SIZE - STROKE_WIDTH) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 
@@ -128,74 +129,42 @@ const DhikrScreen = ({ navigation }) => {
         // Increment count
         const newCount = currentCount + 1;
 
-        // Update local state ONLY - will batch save when screen closes
+        // Update local state
         setDhikrCounts(prev => ({
             ...prev,
             [activeDhikrItem.word]: newCount
         }));
 
-        console.log(`👆 Dhikr incremented locally: ${activeDhikrItem.word} = ${newCount}`);
+        // Save immediately - Firestore automatically batches rapid offline writes
+        FirebaseService.saveDhikrProgress(activeDhikrItem.word, newCount).catch(console.error);
+
+        // Check if user completed all goals and update streak
+        const newDhikrCounts = { ...dhikrCounts, [activeDhikrItem.word]: newCount };
+        let totalGoal = 0;
+        let totalCompleted = 0;
+        userDhikrs.forEach(item => {
+            const goal = item.counter || 33;
+            totalGoal += goal;
+            totalCompleted += Math.min(newDhikrCounts[item.word] || 0, goal);
+        });
+
+        if (totalCompleted >= totalGoal) {
+            FirebaseService.updateDhikrStreak().catch(console.error);
+        }
+
+        console.log(`👆 Dhikr incremented & saved: ${activeDhikrItem.word} = ${newCount}`);
     };
 
     const handleReset = () => {
-        // Reset local state ONLY - will batch save when screen closes
         setDhikrCounts(prev => ({
             ...prev,
             [activeDhikrItem.word]: 0
         }));
-        console.log('🔄 Reset locally - will save when screen closes');
+        FirebaseService.saveDhikrProgress(activeDhikrItem.word, 0).catch(console.error);
+        console.log('🔄 Reset saved');
     };
 
-    // Batch save ALL dhikr counts when user navigates away from screen
-    React.useEffect(() => {
-        return () => {
-            // This cleanup runs when component unmounts (user navigates back/away)
-            const saveAllDhikrProgress = async () => {
-                try {
-                    // Save each dhikr count in batch
-                    const promises = Object.entries(dhikrCounts).map(
-                        ([dhikrName, count]) => FirebaseService.saveDhikrProgress(dhikrName, count)
-                    );
-                    await Promise.all(promises);
-                    console.log('✅ Batch saved all dhikr progress on screen close:', dhikrCounts);
-
-                    // Check if user completed all goals and update streak
-                    let totalGoal = 0;
-                    let totalCompleted = 0;
-                    userDhikrs.forEach(item => {
-                        const goal = item.counter || 33;
-                        totalGoal += goal;
-                        // Cap each dhikr's count at its own target to prevent overflow
-                        totalCompleted += Math.min(dhikrCounts[item.word] || 0, goal);
-                    });
-
-                    if (totalCompleted >= totalGoal) {
-                        await FirebaseService.updateDhikrStreak();
-                        console.log('🔥 Streak updated on screen close');
-                    }
-                } catch (error) {
-                    console.warn('⚠️ Dhikr save queued (will sync when online):', error?.message);
-                    // Firestore offline persistence will queue this
-                }
-            };
-            saveAllDhikrProgress();
-        };
-    }, [dhikrCounts, userDhikrs]);
-
-    // const handleResetToday = async () => {
-    //     // Reset UI AND database - user wants to undo their progress
-    //     setDhikrCounts(prev => ({
-    //         ...prev,
-    //         [activeDhikrItem.word]: 0
-    //     }));
-
-    //     try {
-    //         await FirebaseService.saveDhikrProgress(activeDhikrItem.word, 0);
-    //         console.log('🔄 Reset Full (UI & DB) for:', activeDhikrItem.word);
-    //     } catch (error) {
-    //         console.error('Failed to reset dhikr progress in DB:', error);
-    //     }
-    // };
+    // Legacy unmount batch save removed to prevent cross-day overwrite bug
 
     const handleReadAloud = async () => {
         speak(details.arabic);
@@ -206,6 +175,8 @@ const DhikrScreen = ({ navigation }) => {
     const progress = Math.min(currentCount / target, 1);
     const strokeDashoffset = CIRCUMFERENCE - progress * CIRCUMFERENCE;
 
+    const isLongText = activeDhikrItem.word.length > 40;
+
     return (
         <HomeGradient>
             <SafeAreaView style={styles.safeArea}>
@@ -213,123 +184,123 @@ const DhikrScreen = ({ navigation }) => {
                     {/* Header */}
                     <View style={styles.header}>
                         <TouchableOpacity onPress={handleBack} style={styles.headerIcon}>
-                            <Ionicons name="arrow-back" size={24} color={colors.text.black} />
+                            <Ionicons name="arrow-back" size={fs(24)} color={colors.text.black} />
                         </TouchableOpacity>
                         <Text style={styles.headerTitle}>Dhikr</Text>
-                        <View style={{ width: 40 }} />
+                        <View style={{ width: wpx(40) }} />
                     </View>
 
-                    {/* Main Card */}
-                    <View style={styles.mainCard}>
-                        {/* Dhikr Label with Navigation */}
-                        <View style={styles.navigationContainer}>
-                            <TouchableOpacity
-                                onPress={handlePrev}
-                                disabled={currentIndex === 0}
-                                style={[styles.navButton, { opacity: currentIndex === 0 ? 0 : 1 }]}
-                            >
-                                <Ionicons name="chevron-back-circle" size={32} color={colors.primary.sage} />
-                            </TouchableOpacity>
+                    {/* Scrollable Content */}
+                    <ScrollView
+                        contentContainerStyle={styles.scrollContent}
+                        showsVerticalScrollIndicator={false}
+                        bounces={false}
+                    >
+                        {/* Main Card */}
+                        <View style={styles.mainCard}>
+                            {/* Dhikr Label with Navigation */}
+                            <View style={styles.navigationContainer}>
+                                <TouchableOpacity
+                                    onPress={handlePrev}
+                                    disabled={currentIndex === 0}
+                                    style={[styles.navButton, { opacity: currentIndex === 0 ? 0 : 1 }]}
+                                >
+                                    <Ionicons name="chevron-back-circle" size={fs(32)} color={colors.primary.sage} />
+                                </TouchableOpacity>
 
-                            <View style={[styles.textGroup, { height: 160, justifyContent: 'center' }]}>
-                                <Text
-                                    style={[styles.arabicText, activeDhikrItem.word.length > 40 && { fontSize: 21, marginBottom: 2 }]}
+                                <View style={styles.textGroup}>
+                                    <Text
+                                        style={[styles.arabicText, isLongText && { fontSize: fs(21), marginBottom: hpx(2) }]}
+                                        adjustsFontSizeToFit
+                                        numberOfLines={2}
+                                    >
+                                        {filterJihad(details.arabic)}
+                                    </Text>
+                                    <Text
+                                        style={[styles.transliteration, isLongText && { fontSize: fs(13) }]}
+                                        adjustsFontSizeToFit
+                                        numberOfLines={3}
+                                    >
+                                        {filterJihad(activeDhikrItem.word)}
+                                    </Text>
+                                    <Text
+                                        style={[styles.translation, isLongText && { fontSize: fs(12), marginTop: hpx(2) }]}
+                                        numberOfLines={2}
+                                    >
+                                        "{filterJihad(details.translation)}"
+                                    </Text>
+                                </View>
+
+                                <TouchableOpacity
+                                    onPress={handleNext}
+                                    disabled={currentIndex === userDhikrs.length - 1}
+                                    style={[styles.navButton, { opacity: currentIndex === userDhikrs.length - 1 ? 0 : 1 }]}
                                 >
-                                    {filterJihad(details.arabic)}
-                                </Text>
-                                <Text
-                                    style={[styles.transliteration, activeDhikrItem.word.length > 40 && { fontSize: 13 }]}
-                                >
-                                    {filterJihad(activeDhikrItem.word)}
-                                </Text>
-                                <Text
-                                    style={[styles.translation, activeDhikrItem.word.length > 40 && { fontSize: 12, marginTop: 2 }]}
-                                >
-                                    "{filterJihad(details.translation)}"
-                                </Text>
+                                    <Ionicons name="chevron-forward-circle" size={fs(32)} color={colors.primary.sage} />
+                                </TouchableOpacity>
                             </View>
 
+                            {/* Progress Circle Container */}
                             <TouchableOpacity
-                                onPress={handleNext}
-                                disabled={currentIndex === userDhikrs.length - 1}
-                                style={[styles.navButton, { opacity: currentIndex === userDhikrs.length - 1 ? 0 : 1 }]}
+                                onPress={handleIncrement}
+                                activeOpacity={0.9}
+                                style={styles.circleContainer}
                             >
-                                <Ionicons name="chevron-forward-circle" size={32} color={colors.primary.sage} />
+                                <Svg width={CIRCLE_SIZE} height={CIRCLE_SIZE}>
+                                    {/* Background Circle - Light grey track */}
+                                    <Circle
+                                        cx={CIRCLE_SIZE / 2}
+                                        cy={CIRCLE_SIZE / 2}
+                                        r={RADIUS}
+                                        stroke="rgba(0, 0, 0, 0.05)"
+                                        strokeWidth={wpx(15)}
+                                        fill="transparent"
+                                    />
+                                    {/* Progress Circle - Bold Dark Sage */}
+                                    <Circle
+                                        cx={CIRCLE_SIZE / 2}
+                                        cy={CIRCLE_SIZE / 2}
+                                        r={RADIUS}
+                                        stroke="#7A9181"
+                                        strokeWidth={STROKE_WIDTH}
+                                        fill="transparent"
+                                        strokeDasharray={CIRCUMFERENCE}
+                                        strokeDashoffset={strokeDashoffset}
+                                        strokeLinecap="round"
+                                        transform={`rotate(-90 ${CIRCLE_SIZE / 2} ${CIRCLE_SIZE / 2})`}
+                                    />
+                                </Svg>
+
+                                <View style={styles.countCenter}>
+                                    <Animated.Text style={[styles.countText, { transform: [{ scale: scaleAnim }] }]}>
+                                        {currentCount}
+                                    </Animated.Text>
+                                    <Text style={styles.countSubtext}>Count</Text>
+
+                                    {/* Completion Message */}
+                                    {currentCount >= target && (
+                                        <View style={styles.completionBadge}>
+                                            <Ionicons name="checkmark-circle" size={fs(24)} color="#4CAF50" />
+                                            <Text style={styles.completionText}>Target Completed!</Text>
+                                        </View>
+                                    )}
+                                </View>
                             </TouchableOpacity>
-                        </View>
 
-                        {/* Progress Circle Container */}
-                        <TouchableOpacity
-                            onPress={handleIncrement}
-                            activeOpacity={0.9}
-                            style={styles.circleContainer}
-                        >
-                            <Svg width={CIRCLE_SIZE} height={CIRCLE_SIZE}>
-                                {/* Background Circle - Light grey track */}
-                                <Circle
-                                    cx={CIRCLE_SIZE / 2}
-                                    cy={CIRCLE_SIZE / 2}
-                                    r={RADIUS}
-                                    stroke="rgba(0, 0, 0, 0.05)"
-                                    strokeWidth={15}
-                                    fill="transparent"
-                                />
-                                {/* Progress Circle - Bold Dark Sage */}
-                                <Circle
-                                    cx={CIRCLE_SIZE / 2}
-                                    cy={CIRCLE_SIZE / 2}
-                                    r={RADIUS}
-                                    stroke="#7A9181"
-                                    strokeWidth={18}
-                                    fill="transparent"
-                                    strokeDasharray={CIRCUMFERENCE}
-                                    strokeDashoffset={strokeDashoffset}
-                                    strokeLinecap="round"
-                                    transform={`rotate(-90 ${CIRCLE_SIZE / 2} ${CIRCLE_SIZE / 2})`}
-                                />
-                            </Svg>
+                            {/* Target Display */}
+                            <Text style={styles.targetText}>{currentIndex + 1} / {userDhikrs.length} • Target: {target}</Text>
 
-                            <View style={styles.countCenter}>
-                                <Animated.Text style={[styles.countText, { transform: [{ scale: scaleAnim }] }]}>
-                                    {currentCount}
-                                </Animated.Text>
-                                <Text style={styles.countSubtext}>Count</Text>
-
-                                {/* Completion Message */}
-                                {currentCount >= target && (
-                                    <View style={styles.completionBadge}>
-                                        <Ionicons name="checkmark-circle" size={24} color="#4CAF50" />
-                                        <Text style={styles.completionText}>Target Completed!</Text>
+                            {/* Action Bar */}
+                            <View style={styles.actionBar}>
+                                <TouchableOpacity style={styles.actionBtn} onPress={handleReset}>
+                                    <View style={styles.iconCircle}>
+                                        <Ionicons name="refresh" size={fs(18)} color="#7A9181" />
                                     </View>
-                                )}
+                                    <Text style={styles.actionBtnText}>Reset</Text>
+                                </TouchableOpacity>
                             </View>
-                        </TouchableOpacity>
-
-                        {/* Target Display */}
-                        <Text style={styles.targetText}>{currentIndex + 1} / {userDhikrs.length} • Target: {target}</Text>
-
-                        {/* Action Bar */}
-                        <View style={styles.actionBar}>
-                            <TouchableOpacity style={styles.actionBtn} onPress={handleReset}>
-                                <View style={styles.iconCircle}>
-                                    <Ionicons name="refresh" size={18} color="#7A9181" />
-                                </View>
-                                <Text style={styles.actionBtnText}>Reset</Text>
-                            </TouchableOpacity>
-
-                            {/* <TouchableOpacity style={styles.actionBtn} onPress={handleReadAloud}>
-                                <View style={styles.iconCircle}>
-                                    <Ionicons name="volume-medium" size={18} color="#7A9181" />
-                                </View>
-                                <Text style={styles.actionBtnText}>Read aloud</Text>
-                            </TouchableOpacity> */}
-
-                            {/* <TouchableOpacity style={styles.actionBtn} onPress={handleResetToday}>
-                                <Text style={styles.actionBtnText}>Reset Today</Text>
-                                <Ionicons name="arrow-forward" size={16} color="#7A9181" />
-                            </TouchableOpacity> */}
                         </View>
-                    </View>
+                    </ScrollView>
                 </View>
             </SafeAreaView>
         </HomeGradient>
@@ -339,28 +310,32 @@ const DhikrScreen = ({ navigation }) => {
 const styles = StyleSheet.create({
     safeArea: { flex: 1 },
     container: { flex: 1 },
+    scrollContent: {
+        flexGrow: 1,
+        justifyContent: 'center',
+        paddingBottom: hpx(20),
+    },
     header: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingHorizontal: spacing.lg,
-        paddingTop: spacing.xl,
-        paddingBottom: spacing.md,
+        paddingHorizontal: wpx(24),
+        paddingTop: hpx(32),
+        paddingBottom: hpx(16),
     },
-    headerIcon: { padding: spacing.xs },
+    headerIcon: { padding: wpx(8) },
     headerTitle: {
-        fontSize: typography.fontSize.lg,
-        fontWeight: typography.fontWeight.bold,
+        fontSize: fs(18),
+        fontWeight: '700',
         color: colors.text.black,
     },
 
     mainCard: {
         backgroundColor: 'rgba(255, 255, 255, 0.65)',
-        marginHorizontal: spacing.lg,
-        marginTop: spacing.md,
-        borderRadius: 25,
-        paddingTop: 30, // Reduced top padding
-        paddingBottom: 50,
+        marginHorizontal: wpx(24),
+        borderRadius: wpx(25),
+        paddingTop: hpx(24),
+        paddingBottom: hpx(40),
         alignItems: 'center',
         borderWidth: 1,
         borderColor: 'rgba(255, 255, 255, 0.4)',
@@ -370,38 +345,41 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         justifyContent: 'space-between',
         width: '100%',
-        paddingHorizontal: spacing.xs,
-        marginBottom: 40,
+        paddingHorizontal: wpx(8),
+        marginBottom: hpx(24),
     },
     navButton: {
-        padding: spacing.xs,
+        padding: wpx(8),
         justifyContent: 'center',
     },
     textGroup: {
         flex: 1,
         alignItems: 'center',
-        marginHorizontal: spacing.xs,
+        marginHorizontal: wpx(8),
+        minHeight: hpx(100),
+        justifyContent: 'center',
     },
     arabicText: {
-        fontSize: 30, // Slightly smaller to fit
+        fontSize: fs(30),
         fontWeight: 'bold',
         color: colors.text.black,
-        marginTop: 10,
-        marginBottom: 4,
+        marginTop: hpx(8),
+        marginBottom: hpx(4),
         textAlign: 'center',
         fontFamily: 'Uthmanic',
+        lineHeight: fs(30) * 2.2,
     },
     transliteration: {
-        fontSize: 16,
+        fontSize: fs(16),
         fontWeight: '600',
         color: colors.text.black,
         textAlign: 'center',
     },
     translation: {
-        fontSize: 14,
+        fontSize: fs(14),
         color: colors.text.grey,
         fontStyle: 'italic',
-        marginTop: 2,
+        marginTop: hpx(2),
         textAlign: 'center',
     },
     circleContainer: {
@@ -409,7 +387,7 @@ const styles = StyleSheet.create({
         height: CIRCLE_SIZE,
         alignItems: 'center',
         justifyContent: 'center',
-        marginBottom: 25,
+        marginBottom: hpx(20),
     },
     countCenter: {
         position: 'absolute',
@@ -417,62 +395,62 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     countText: {
-        fontSize: 80,
+        fontSize: fs(68),
         fontWeight: '700',
         color: '#6B8272',
     },
     countSubtext: {
-        fontSize: 16,
+        fontSize: fs(16),
         color: '#6B8272',
         fontWeight: '600',
-        marginTop: -10,
+        marginTop: hpx(-8),
     },
     targetText: {
-        fontSize: 15,
+        fontSize: fs(15),
         fontWeight: '600',
         color: colors.text.black,
-        marginBottom: 25,
+        marginBottom: hpx(20),
     },
     actionBar: {
         flexDirection: 'row',
-        backgroundColor: 'rgba(255, 255, 255, 0.6)', // Less opaque, matches the reference image look
-        borderRadius: 20,
-        height: 55,
+        backgroundColor: 'rgba(255, 255, 255, 0.6)',
+        borderRadius: wpx(20),
+        height: hpx(50),
         width: "auto",
         alignItems: 'center',
         justifyContent: 'space-around',
-        paddingHorizontal: 15,
+        paddingHorizontal: wpx(15),
         borderWidth: 1,
         borderColor: 'rgba(255, 255, 255, 0.3)',
     },
     actionBtn: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
+        gap: wpx(6),
     },
     iconCircle: {
-        width: 30,
-        height: 30,
-        borderRadius: 15,
+        width: wpx(30),
+        height: wpx(30),
+        borderRadius: wpx(15),
         backgroundColor: 'rgba(122, 145, 129, 0.1)',
         alignItems: 'center',
         justifyContent: 'center',
     },
     actionBtnText: {
-        fontSize: 12,
+        fontSize: fs(12),
         fontWeight: '500',
         color: '#666666',
     },
     completionBadge: {
-        marginTop: 10,
+        marginTop: hpx(8),
         alignItems: 'center',
         justifyContent: 'center',
     },
     completionText: {
-        fontSize: 10,
+        fontSize: fs(10),
         fontWeight: '600',
         color: '#4CAF50',
-        marginTop: 2,
+        marginTop: hpx(2),
     },
 });
 

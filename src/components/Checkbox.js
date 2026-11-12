@@ -2,6 +2,7 @@ import React from 'react';
 import { TouchableOpacity, View, Text, StyleSheet, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, spacing, borderRadius } from '../theme';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
@@ -48,7 +49,7 @@ const styles = StyleSheet.create({
     },
     checkbox: {
         borderRadius: borderRadius.sm / 2,
-        borderWidth: 2,
+        borderWidth: wpx(2),
         borderColor: colors.text.muted,
         alignItems: 'center',
         justifyContent: 'center',
@@ -69,7 +70,7 @@ const styles = StyleSheet.create({
     link: {
         color: colors.text.primary,
         textDecorationLine: 'underline',
-        marginLeft: 4,
+        marginLeft: wpx(4),
     },
 });
 

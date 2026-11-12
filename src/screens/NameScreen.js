@@ -12,14 +12,13 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { GradientBackground, Button, Input } from '../components';
 import { colors, typography, spacing } from '../theme';
+import { fs as rfs } from '../utils/responsive';
 import FirebaseService from '../services/FirebaseService';
 import auth from '@react-native-firebase/auth';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
-// Responsive breakpoints
-const isSmallDevice = screenWidth < 375;
-const horizontalPadding = isSmallDevice ? spacing.md : spacing.lg;
+const horizontalPadding = spacing.lg;
 
 const NameScreen = ({ navigation }) => {
     const [name, setName] = useState('');
@@ -84,7 +83,7 @@ const NameScreen = ({ navigation }) => {
                         <Input
                             value={name}
                             onChangeText={setName}
-                            placeholder="James Islam"
+                            placeholder="Enter your name"
                             iconName="person-outline"
                             autoCapitalize="words"
                             editable={!loading}
@@ -126,17 +125,17 @@ const styles = StyleSheet.create({
         marginBottom: spacing.xxl,
     },
     greeting: {
-        fontSize: isSmallDevice ? 24 : 28,
+        fontSize: rfs(28),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         textAlign: 'center',
-        lineHeight: isSmallDevice ? 34 : 40,
+        lineHeight: rfs(40),
     },
     inputSection: {
         marginBottom: spacing.lg,
     },
     label: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         marginBottom: spacing.xs,

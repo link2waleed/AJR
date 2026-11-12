@@ -5,6 +5,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import HomeGradient from '../../components/HomeGradient';
 import { colors, spacing, borderRadius, typography } from '../../theme';
 import FirebaseService from '../../services/FirebaseService';
+import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
 
 const SadaqahScreen = ({ navigation }) => {
@@ -290,7 +291,7 @@ const styles = StyleSheet.create({
 
     scrollContent: {
         paddingHorizontal: spacing.lg,
-        paddingBottom: 100, // Space for bottom tab
+        paddingBottom: hpx(100), // Space for bottom tab
     },
     summaryCard: {
         backgroundColor: 'rgba(255,255,255,0.7)',
@@ -304,7 +305,7 @@ const styles = StyleSheet.create({
     summaryTitle: {
         fontSize: typography.fontSize.sm,
         color: colors.text.darkMuted,
-        marginBottom: 4,
+        marginBottom: hpx(4),
     },
     summaryAmount: {
         fontSize: typography.fontSize.lg,
@@ -312,8 +313,8 @@ const styles = StyleSheet.create({
         color: colors.text.dark,
     },
     iconContainer: {
-        padding: 8,
-        borderRadius: 12,
+        padding: wpx(8),
+        borderRadius: wpx(12),
     },
     sectionHeader: {
         flexDirection: 'row',
@@ -330,9 +331,9 @@ const styles = StyleSheet.create({
     addButton: {
         backgroundColor: 'rgba(255,255,255,0.5)',
         paddingHorizontal: spacing.sm,
-        paddingVertical: 4,
-        borderRadius: 12,
-        borderWidth: 1,
+        paddingVertical: hpx(4),
+        borderRadius: wpx(12),
+        borderWidth: wpx(1),
         borderColor: 'rgba(0,0,0,0.1)',
     },
     addButtonText: {
@@ -348,7 +349,7 @@ const styles = StyleSheet.create({
         marginBottom: spacing.sm,
     },
     orgColorStrip: {
-        width: 5,
+        width: wpx(5),
         borderTopLeftRadius: borderRadius.lg,
         borderBottomLeftRadius: borderRadius.lg,
     },
@@ -361,13 +362,13 @@ const styles = StyleSheet.create({
     orgNameRow: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginBottom: 2,
+        marginBottom: hpx(2),
     },
     orgColorDot: {
-        width: 10,
-        height: 10,
-        borderRadius: 5,
-        marginRight: 8,
+        width: wpx(10),
+        height: hpx(10),
+        borderRadius: wpx(5),
+        marginRight: wpx(8),
     },
     itemContainer: {
         backgroundColor: 'rgba(255,255,255,0.7)',
@@ -384,7 +385,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.md,
         fontWeight: typography.fontWeight.medium,
         color: colors.text.dark,
-        marginBottom: 2,
+        marginBottom: hpx(2),
     },
     itemLink: {
         fontSize: typography.fontSize.xs,
@@ -395,7 +396,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.md,
         fontWeight: typography.fontWeight.bold,
         color: '#7A9E7F',
-        marginVertical: 2,
+        marginVertical: hpx(2),
     },
     itemDate: {
         fontSize: typography.fontSize.xs,
@@ -410,7 +411,7 @@ const styles = StyleSheet.create({
         color: colors.text.grey,
     },
     deleteButton: {
-        padding: 4,
+        padding: wpx(4),
     },
     emptyText: {
         textAlign: 'center',
@@ -420,29 +421,29 @@ const styles = StyleSheet.create({
     },
     bottomTab: {
         position: 'absolute',
-        bottom: 20,
+        bottom: hpx(20),
         left: spacing.lg,
         right: spacing.lg,
-        height: 70,
+        height: hpx(70),
         backgroundColor: '#FFFFFF',
-        borderRadius: 35,
+        borderRadius: wpx(35),
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-around',
         elevation: 5,
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
+        shadowOffset: { width: 0, height: hpx(2) },
         shadowOpacity: 0.1,
-        shadowRadius: 10,
+        shadowRadius: wpx(10),
     },
     tabItem: {
         alignItems: 'center',
         justifyContent: 'center',
     },
     tabLabel: {
-        fontSize: 10,
+        fontSize: rfs(10),
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     tabLabelActive: {
         color: colors.primary.darkSage,

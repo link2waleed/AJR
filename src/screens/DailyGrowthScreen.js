@@ -23,6 +23,7 @@ import quranIcon from '../../assets/images/quran-pak.png';
 import dhikrIcon from '../../assets/images/dhikr.png';
 import journalIcon from '../../assets/images/journal.png';
 import note from '../../assets/images/inspiration.png';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
@@ -538,13 +539,13 @@ const styles = StyleSheet.create({
         paddingBottom: spacing.md,
     },
     backButton: {
-        width: 40,
-        height: 40,
+        width: wpx(40),
+        height: hpx(40),
         alignItems: 'center',
         justifyContent: 'center',
     },
     headerTitle: {
-        fontSize: isSmallDevice ? 16 : 18,
+        fontSize: rfs(18),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
     },
@@ -572,12 +573,12 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     ringsPercentage: {
-        fontSize: isSmallDevice ? 18 : 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
     ringsLabel: {
-        fontSize: isSmallDevice ? 12 : 14,
+        fontSize: rfs(14),
         color: colors.text.black,
         fontWeight: typography.fontWeight.regular,
     },
@@ -585,7 +586,7 @@ const styles = StyleSheet.create({
     activityCard: {
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.lg,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         padding: spacing.md,
         marginBottom: spacing.md,
@@ -601,8 +602,8 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     activityIconWrapper: {
-        width: 40,
-        height: 40,
+        width: wpx(40),
+        height: hpx(40),
         backgroundColor: '#D8EAD7',
         borderRadius: borderRadius.sm,
         alignItems: 'center',
@@ -610,29 +611,29 @@ const styles = StyleSheet.create({
         marginRight: spacing.sm,
     },
     activityIcon: {
-        width: 22,
-        height: 22,
+        width: wpx(22),
+        height: hpx(22),
     },
     activityTitle: {
-        fontSize: isSmallDevice ? 15 : 17,
+        fontSize: rfs(17),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
     },
     activityPercent: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
     progressBarContainer: {
-        height: 6,
+        height: hpx(6),
         backgroundColor: colors.rings.separator,
-        borderRadius: 3,
+        borderRadius: wpx(3),
         marginBottom: spacing.sm,
         overflow: 'hidden',
     },
     progressBarFill: {
         height: '100%',
-        borderRadius: 3,
+        borderRadius: wpx(3),
     },
     statRow: {
         flexDirection: 'row',
@@ -640,15 +641,15 @@ const styles = StyleSheet.create({
         marginBottom: spacing.xs,
     },
     statText: {
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         color: colors.text.grey,
     },
     streakText: {
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         color: colors.text.grey,
     },
     activityDescription: {
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         color: colors.text.grey,
         marginBottom: spacing.md,
     },
@@ -662,7 +663,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: spacing.md,
     },
     activityButtonText: {
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         fontWeight: typography.fontWeight.medium,
         color: '#FFFFFF',
         marginRight: spacing.xs,
@@ -671,21 +672,21 @@ const styles = StyleSheet.create({
     messageCard: {
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.lg,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         padding: spacing.lg,
         marginBottom: spacing.lg,
     },
     messageGreeting: {
-        fontSize: isSmallDevice ? 15 : 17,
+        fontSize: rfs(17),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         marginBottom: spacing.xs,
     },
     messageText: {
-        fontSize: isSmallDevice ? 13 : 14,
+        fontSize: rfs(14),
         color: colors.text.grey,
-        lineHeight: 20,
+        lineHeight: rfs(20),
         marginBottom: spacing.md,
     },
     messageButton: {
@@ -698,7 +699,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: spacing.md,
     },
     messageButtonText: {
-        fontSize: isSmallDevice ? 12 : 13,
+        fontSize: rfs(13),
         fontWeight: typography.fontWeight.medium,
         color: '#FFFFFF',
         marginRight: spacing.xs,
@@ -707,14 +708,14 @@ const styles = StyleSheet.create({
     inspirationSection: {
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.lg,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         alignItems: 'center',
         paddingVertical: spacing.lg,
     },
     inspirationIconWrapper: {
-        width: 50,
-        height: 50,
+        width: wpx(50),
+        height: hpx(50),
         borderRadius: borderRadius.sm,
         backgroundColor: 'rgba(122, 158, 127, 0.15)',
         alignItems: 'center',
@@ -722,7 +723,7 @@ const styles = StyleSheet.create({
         marginBottom: spacing.sm,
     },
     inspirationText: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },

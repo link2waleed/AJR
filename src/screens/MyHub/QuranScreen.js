@@ -7,6 +7,7 @@ import HomeGradient from '../../components/HomeGradient';
 import { colors, spacing, borderRadius, typography } from '../../theme';
 import { SURAHS } from '../../data/surahData';
 import { JUZS } from '../../data/juzData';
+import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
 
 const QuranScreen = ({ navigation }) => {
@@ -224,7 +225,7 @@ const styles = StyleSheet.create({
 
     scrollContent: {
         paddingHorizontal: spacing.lg,
-        paddingBottom: 20,
+        paddingBottom: hpx(20),
     },
     continueSection: {
         marginTop: spacing.md,
@@ -249,27 +250,27 @@ const styles = StyleSheet.create({
         marginRight: spacing.md,
     },
     continueSurah: {
-        fontSize: 12,
+        fontSize: rfs(12),
         fontWeight: typography.fontWeight.bold,
         color: colors.text.black,
     },
     continueAyah: {
-        fontSize: 11,
+        fontSize: rfs(11),
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     tabContainer: {
         flexDirection: 'row',
         backgroundColor: 'rgba(255,255,255,0.4)',
-        borderRadius: 12,
-        padding: 4,
+        borderRadius: wpx(12),
+        padding: wpx(4),
         marginBottom: spacing.md,
     },
     tab: {
         flex: 1,
-        paddingVertical: 8,
+        paddingVertical: hpx(8),
         alignItems: 'center',
-        borderRadius: 10,
+        borderRadius: wpx(10),
     },
     activeTab: {
         backgroundColor: '#7A8A7A',
@@ -291,9 +292,9 @@ const styles = StyleSheet.create({
         marginBottom: spacing.sm,
     },
     numberContainer: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
+        width: wpx(36),
+        height: hpx(36),
+        borderRadius: wpx(18),
         backgroundColor: 'rgba(255,255,255,0.8)',
         alignItems: 'center',
         justifyContent: 'center',
@@ -318,7 +319,7 @@ const styles = StyleSheet.create({
         color: colors.text.black,
     },
     juzRangeText: {
-        fontSize: 12,
+        fontSize: rfs(12),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
     },
@@ -328,38 +329,38 @@ const styles = StyleSheet.create({
         fontFamily: 'Uthmanic',
     },
     detailsText: {
-        fontSize: 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     bookmarkButton: {
-        padding: 4,
+        padding: wpx(4),
     },
     bottomTab: {
         position: 'absolute',
-        bottom: 20,
+        bottom: hpx(20),
         left: spacing.lg,
         right: spacing.lg,
-        height: 70,
+        height: hpx(70),
         backgroundColor: '#FFFFFF',
-        borderRadius: 35,
+        borderRadius: wpx(35),
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-around',
         elevation: 5,
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
+        shadowOffset: { width: 0, height: hpx(2) },
         shadowOpacity: 0.1,
-        shadowRadius: 10,
+        shadowRadius: wpx(10),
     },
     tabItem: {
         alignItems: 'center',
         justifyContent: 'center',
     },
     tabLabel: {
-        fontSize: 10,
+        fontSize: rfs(10),
         color: colors.text.grey,
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     tabLabelActive: {
         color: colors.primary.darkSage,

@@ -14,12 +14,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { colors, typography, spacing, borderRadius } from '../theme';
 import FirebaseService from '../services/FirebaseService';
 import auth from '@react-native-firebase/auth';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
 const horizontalPadding = isSmallDevice ? spacing.md : spacing.lg;
 
 const FinalSetupScreen = ({ navigation }) => {
+    const insets = useSafeAreaInsets();
+    
     // Animation values for moon
     const moonOpacity = useRef(new Animated.Value(0.15)).current;
 
@@ -170,7 +174,7 @@ const FinalSetupScreen = ({ navigation }) => {
 
             // Mark onboarding as complete in Firebase
             await FirebaseService.completeOnboarding();
-            
+
             // Mark locally to prevent MainApp bypass
             const user = auth().currentUser;
             if (user) {
@@ -199,7 +203,7 @@ const FinalSetupScreen = ({ navigation }) => {
             locations={[0, 0.35, 0.95]}
             start={{ x: 1, y: 0 }}
             end={{ x: 0, y: 1 }}
-            style={styles.container}
+            style={[styles.container, { paddingTop: insets.top }]}
         >
             <View style={styles.content}>
                 <TouchableOpacity
@@ -244,7 +248,7 @@ const FinalSetupScreen = ({ navigation }) => {
                     ellipsizeMode="tail"
                     style={[styles.title, { opacity: textOpacity }]}
                 >
-                    Grounded in intention
+                    Rooted in intention
                 </Animated.Text>
                 {/* Subtitle */}
                 <Animated.Text style={[styles.subtitle, { opacity: textOpacity }]}>
@@ -288,40 +292,40 @@ const styles = StyleSheet.create({
         zIndex: 10,
     },
     logoContainer: {
-        width: 150,
-        height: 150,
+        width: wpx(150),
+        height: hpx(150),
         alignItems: 'center',
         justifyContent: 'center',
         position: 'relative',
         marginBottom: spacing.xl,
     },
     moon: {
-        width: 130,
-        height: 130,
+        width: wpx(130),
+        height: hpx(130),
         position: 'absolute',
         tintColor: 'rgba(255, 255, 255, 0.9)',
     },
     leaf: {
-        width: 58,
-        height: 75,
+        width: wpx(58),
+        height: hpx(75),
         position: 'absolute',
         // Anchor at the bottom-center so it grows upward from moon base
         bottom: '26%',
         left: '50%',
-        marginLeft: -29,
+        marginLeft: wpx(-29),
         tintColor: 'rgba(255, 255, 255, 0.9)',
     },
     title: {
-        fontSize: isSmallDevice ? 24 : 24,
+        fontSize: rfs(24),
         fontWeight: typography.fontWeight.medium,
         color: '#FFFFFF',
         textAlign: 'center',
         marginBottom: spacing.md,
-        lineHeight: isSmallDevice ? 32 : 38,
+        lineHeight: rfs(38),
         paddingHorizontal: spacing.sm,
     },
     subtitle: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         color: 'rgba(255, 255, 255, 0.8)',
         textAlign: 'center',
         marginBottom: spacing.xxl,
@@ -341,7 +345,7 @@ const styles = StyleSheet.create({
         marginTop: spacing.sm,
     },
     enterButtonText: {
-        fontSize: isSmallDevice ? 15 : 17,
+        fontSize: rfs(17),
         fontWeight: typography.fontWeight.medium,
         color: '#FFFFFF',
         marginRight: spacing.sm,

@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Button } from '../components';
 import { colors, typography, spacing, borderRadius } from '../theme';
 import FirebaseService from '../services/FirebaseService';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 // UI updated: removed dropdown image usage
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
@@ -147,7 +148,7 @@ const DhikrGoalScreen = ({ navigation, route }) => {
         return (
             <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
                 <ActivityIndicator size="large" color={colors.primary.darkSage} />
-                <Text style={{ marginTop: spacing.md, fontSize: 14, color: colors.text.grey }}>
+                <Text style={{ marginTop: spacing.md, fontSize: rfs(14), color: colors.text.grey }}>
                     Loading your dhikr settings...
                 </Text>
             </View>
@@ -309,18 +310,18 @@ const styles = StyleSheet.create({
         paddingBottom: spacing.md,
     },
     title: {
-        fontSize: isSmallDevice ? 22 : 26,
+        fontSize: rfs(26),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         textAlign: 'center',
         marginBottom: spacing.sm,
     },
     subtitle: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         color: colors.text.grey,
         textAlign: 'center',
         marginBottom: spacing.xl,
-        lineHeight: 22,
+        lineHeight: rfs(22),
     },
     goalButtonsContainer: {
         flexDirection: 'row',
@@ -332,7 +333,7 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.md,
         marginHorizontal: spacing.xs,
         borderRadius: borderRadius.md,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#C5C5C5',
         backgroundColor: 'rgba(255,255,255,0.85)',
         alignItems: 'center',
@@ -342,7 +343,7 @@ const styles = StyleSheet.create({
         borderColor: colors.primary.sage,
     },
     goalButtonText: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.regular,
         color: colors.text.black,
     },
@@ -355,7 +356,7 @@ const styles = StyleSheet.create({
     customInput: {
         backgroundColor: 'rgba(255,255,255,0.85)',
         borderRadius: borderRadius.lg,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#C5C5C5',
         paddingHorizontal: spacing.md,
         paddingVertical: spacing.md,
@@ -367,7 +368,7 @@ const styles = StyleSheet.create({
         zIndex: 10,
     },
     label: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.regular,
         color: colors.text.black,
         marginBottom: spacing.sm,
@@ -377,14 +378,14 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         backgroundColor: 'rgba(255,255,255,0.85)',
         borderRadius: borderRadius.lg,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#C5C5C5',
         paddingHorizontal: spacing.md,
         paddingVertical: spacing.md,
     },
     inputIconImage: {
-        width: 20,
-        height: 20,
+        width: wpx(20),
+        height: hpx(20),
         marginRight: spacing.sm,
     },
     dropdownText: {
@@ -403,21 +404,21 @@ const styles = StyleSheet.create({
         backgroundColor: '#FFFFFF',
         borderRadius: borderRadius.md,
         marginTop: spacing.xs,
-        maxHeight: 300,
+        maxHeight: hpx(300),
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
+        shadowOffset: { width: 0, height: hpx(2) },
         shadowOpacity: 0.1,
-        shadowRadius: 4,
+        shadowRadius: wpx(4),
         elevation: 5,
         zIndex: 1000,
     },
     dropdownOptions: {
-        maxHeight: 300,
+        maxHeight: hpx(300),
     },
     dropdownOption: {
         paddingVertical: spacing.md,
         paddingHorizontal: spacing.md,
-        borderBottomWidth: 1,
+        borderBottomWidth: wpx(1),
         borderBottomColor: '#F0F0F0',
     },
     dropdownOptionSelected: {
@@ -452,9 +453,9 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         paddingVertical: spacing.md,
         paddingHorizontal: spacing.md,
-        borderBottomWidth: 1,
+        borderBottomWidth: wpx(1),
         borderBottomColor: '#F3F3F3',
-        minHeight: 52,
+        minHeight: hpx(52),
     },
     dhikrRowSelected: {
         backgroundColor: 'rgba(124, 142, 123, 0.04)',
@@ -466,14 +467,14 @@ const styles = StyleSheet.create({
         marginRight: spacing.md,
     },
     checkboxContainer: {
-        width: 22,
-        height: 22,
-        borderRadius: 4,
-        borderWidth: 2,
+        width: wpx(22),
+        height: hpx(22),
+        borderRadius: wpx(4),
+        borderWidth: wpx(2),
         borderColor: colors.text.grey,
         alignItems: 'center',
         justifyContent: 'center',
-        marginTop: 2,
+        marginTop: hpx(2),
     },
     checkboxContainerSelected: {
         backgroundColor: colors.primary.sage,
@@ -495,28 +496,28 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     counterButton: {
-        width: 36,
-        height: 36,
-        borderRadius: 8,
+        width: wpx(36),
+        height: hpx(36),
+        borderRadius: wpx(8),
         backgroundColor: 'rgba(0,0,0,0.04)',
         alignItems: 'center',
         justifyContent: 'center',
         marginHorizontal: spacing.xs,
     },
     counterButtonText: {
-        fontSize: 20,
+        fontSize: rfs(20),
         color: colors.text.black,
     },
     counterInput: {
-        width: 56,
-        height: 36,
+        width: wpx(56),
+        height: hpx(36),
         textAlign: 'center',
         borderRadius: borderRadius.md,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#E0E0E0',
         backgroundColor: '#FFFFFF',
-        paddingVertical: 4,
-        paddingHorizontal: 8,
+        paddingVertical: hpx(4),
+        paddingHorizontal: wpx(8),
         fontSize: typography.fontSize.md,
     },
     selectedDhikrsContainer: {
@@ -547,10 +548,10 @@ const styles = StyleSheet.create({
     //     flex: 1,
     // },
     counterValueContainer: {
-        width: 50,
+        width: wpx(50),
         backgroundColor: 'rgba(255,255,255,0.9)',
         borderRadius: borderRadius.md,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#C5C5C5',
         paddingHorizontal: spacing.sm,
         paddingVertical: spacing.xs,
@@ -564,12 +565,12 @@ const styles = StyleSheet.create({
     sliderRow: {
         paddingVertical: spacing.md,
         paddingHorizontal: spacing.sm,
-        borderBottomWidth: 1,
+        borderBottomWidth: wpx(1),
         borderBottomColor: 'rgba(124, 142, 123, 0.2)',
     },
     slider: {
         width: '100%',
-        height: 40,
+        height: hpx(40),
     },
     selectedDhikrInfo: {
         flexDirection: 'row',
@@ -591,7 +592,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         backgroundColor: '#FFE8E8',
         borderRadius: borderRadius.md,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#E57373',
         paddingHorizontal: spacing.md,
         paddingVertical: spacing.md,
@@ -616,12 +617,12 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.md,
         paddingHorizontal: spacing.xxl,
         borderRadius: borderRadius.lg,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         backgroundColor: 'rgba(255,255,255,0.8)',
     },
     skipText: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         color: colors.text.black,
         marginRight: spacing.xs,
     },

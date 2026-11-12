@@ -79,17 +79,17 @@ struct DailyRingsView: View {
     private var overallPct: Int { data.overallProgress }
 
     var body: some View {
-        let outerSize: CGFloat = compact ? 100 : 130
-        let lineWidth: CGFloat = compact ? 8 : 10
-        let gap: CGFloat = compact ? 3 : 4
-
-        // Build array of active rings so they stack tightly without gaps
         let activeRings: [(progress: Double, color: Color)] = [
             (data.salah.isActive ?? true) ? (Double(data.salah.percentage) / 100.0, AJRColors.salahRing) : nil,
             (data.quran.isActive ?? true) ? (Double(data.quran.percentage) / 100.0, AJRColors.quranRing) : nil,
             (data.dhikr.isActive ?? true) ? (Double(data.dhikr.percentage) / 100.0, AJRColors.dhikrRing) : nil,
             (data.journal?.isActive ?? false) ? (Double(data.journal?.percentage ?? 0) / 100.0, AJRColors.journalRing) : nil
         ].compactMap { $0 }
+
+        let count = activeRings.count
+        let outerSize: CGFloat = compact ? 100 : 130
+        let lineWidth: CGFloat = count >= 4 ? (compact ? 6 : 8) : (compact ? 8 : 10)
+        let gap: CGFloat = count >= 4 ? (compact ? 2 : 3) : (compact ? 3 : 4)
 
         ZStack {
             ForEach(Array(activeRings.enumerated()), id: \.offset) { index, ring in
@@ -106,6 +106,9 @@ struct DailyRingsView: View {
                 Text("\(overallPct)%")
                     .font(.system(size: compact ? 14 : 18, weight: .bold, design: .rounded))
                     .foregroundColor(AJRColors.textBlack)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(maxWidth: outerSize - CGFloat(count - 1) * 2 * (lineWidth + gap) - lineWidth)
             }
         }
     }
@@ -124,9 +127,10 @@ struct NextSalahView: View {
                 Image(systemName: "moon.stars.fill")
                     .font(.system(size: compact ? 10 : 12))
                     .foregroundColor(AJRColors.sage)
-                Text("Next Salah")
-                    .font(.system(size: compact ? 9 : 10, weight: .medium))
+                Text("Next Prayer")
+                    .font(.system(size: compact ? 12 : 13, weight: .semibold))
                     .foregroundColor(AJRColors.textGrey)
+                    .textCase(.uppercase)
             }
 
             // Prayer name
@@ -177,19 +181,20 @@ struct MediumNextSalahView: View {
             
             // Right Content Area
             VStack(alignment: .leading, spacing: 2) {
-                // Top row: Next Salah and Time
-                HStack(spacing: 8) {
-                    Text("Next Salah")
-                        .font(.system(size: 13, weight: .medium))
+                // Top row: Next Prayer and Time
+                HStack(alignment: .center) {
+                    Text("Next Prayer")
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(AJRColors.textGrey)
+                        .textCase(.uppercase)
                     Text(data.timeString)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundColor(AJRColors.textGrey)
                 }
                 
-                // Salah Name
+                // Prayer Name
                 Text(data.name)
-                    .font(.system(size: 34, weight: .bold, design: .rounded))
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
                     .foregroundColor(AJRColors.textBlack)
                     .lineLimit(1)
                 

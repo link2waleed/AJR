@@ -17,6 +17,7 @@ import { colors, typography, spacing, borderRadius, shadows } from '../theme';
 import { LocationService } from '../services';
 import { useTheme } from '../context';
 import locationImage from '../../assets/images/location.png';
+import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 
@@ -337,21 +338,21 @@ const styles = StyleSheet.create({
         marginBottom: spacing.xl,
     },
     locationImage: {
-        width: 120,
-        height: 120,
+        width: wpx(120),
+        height: hpx(120),
     },
     title: {
-        fontSize: isSmallDevice ? 22 : 26,
+        fontSize: rfs(26),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         textAlign: 'center',
         marginBottom: spacing.md,
     },
     description: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         color: colors.text.grey,
         textAlign: 'center',
-        lineHeight: 24,
+        lineHeight: rfs(24),
         marginBottom: spacing.xl,
         paddingHorizontal: spacing.sm,
     },
@@ -362,16 +363,16 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         backgroundColor: colors.primary.light,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: '#ffffff',
         borderRadius: borderRadius.lg,
         padding: spacing.md,
         marginBottom: spacing.sm,
     },
     cardIconContainer: {
-        width: 44,
-        height: 44,
-        borderRadius: 12,
+        width: wpx(44),
+        height: hpx(44),
+        borderRadius: wpx(12),
         backgroundColor: colors.accent.icon,
         alignItems: 'center',
         justifyContent: 'center',
@@ -381,13 +382,13 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     cardTitle: {
-        fontSize: isSmallDevice ? 14 : 15,
+        fontSize: rfs(15),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
-        marginBottom: 2,
+        marginBottom: hpx(2),
     },
     learnMore: {
-        fontSize: 12,
+        fontSize: rfs(12),
         color: colors.text.grey,
         textDecorationLine: 'underline',
     },
@@ -396,13 +397,13 @@ const styles = StyleSheet.create({
         marginTop: spacing.lg,
     },
     privacyTitle: {
-        fontSize: isSmallDevice ? 14 : 16,
+        fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.grey,
         marginBottom: spacing.xs,
     },
     privacyText: {
-        fontSize: isSmallDevice ? 12 : 14,
+        fontSize: rfs(14),
         fontWeight: typography.fontWeight.regular,
         color: colors.text.grey,
         textAlign: 'center',

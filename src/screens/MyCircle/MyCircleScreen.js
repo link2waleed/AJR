@@ -17,7 +17,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../../theme';
 import FirebaseService from '../../services/FirebaseService';
 import { useSubscription } from '../../context';
-import LimitPopupModal from '../../components/LimitPopupModal';
+import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
+
 
 // Import notification icon
 
@@ -103,8 +104,7 @@ const MyCircleScreen = ({ navigation, route }) => {
     const [circles, setCircles] = useState([]);
     const [loading, setLoading] = useState(true);
 
-    const { isProUser } = useSubscription();
-    const [showLimitModal, setShowLimitModal] = useState(false);
+
 
     // Join Circle Modal state
     const [showJoinModal, setShowJoinModal] = useState(false);
@@ -137,21 +137,7 @@ const MyCircleScreen = ({ navigation, route }) => {
     }, [navigation, fetchCircles]);
 
     const handleCreateCirclePress = async () => {
-        if (!isProUser) {
-            setLoading(true);
-            const ownedCount = await FirebaseService.getOwnedCirclesCount();
-            setLoading(false);
-            if (ownedCount >= 1) {
-                setShowLimitModal(true);
-                return;
-            }
-        }
         navigation.navigate('CreateCircle');
-    };
-
-    const handleUpgrade = () => {
-        setShowLimitModal(false);
-        navigation.navigate('Subscription', { variant: 'circle' });
     };
 
     const handleJoinCircle = async () => {
@@ -422,13 +408,7 @@ const MyCircleScreen = ({ navigation, route }) => {
                 </View>
             </Modal>
 
-            <LimitPopupModal
-                visible={showLimitModal}
-                title="AJR+"
-                message={"• Create unlimited circles\n• Up to 25 members in each circle\n• Priority access to insights"}
-                onClose={() => setShowLimitModal(false)}
-                onUpgrade={handleUpgrade}
-            />
+
         </LinearGradient>
     );
 };
@@ -458,13 +438,13 @@ const styles = StyleSheet.create({
         marginBottom: spacing.lg,
     },
     backButton: {
-        width: 40,
-        height: 40,
+        width: wpx(40),
+        height: hpx(40),
         alignItems: 'center',
         justifyContent: 'center',
     },
     headerTitle: {
-        fontSize: isSmallDevice ? 18 : 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
     },
@@ -474,7 +454,7 @@ const styles = StyleSheet.create({
         marginBottom: spacing.md,
     },
     sectionTitle: {
-        fontSize: isSmallDevice ? 17 : 19,
+        fontSize: rfs(19),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         marginBottom: spacing.md,
@@ -484,7 +464,7 @@ const styles = StyleSheet.create({
     circleCard: {
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.xl,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
         paddingHorizontal: spacing.md,
         paddingVertical: spacing.md,
@@ -497,13 +477,13 @@ const styles = StyleSheet.create({
         marginBottom: spacing.sm,
     },
     circleCardTitle: {
-        fontSize: isSmallDevice ? 15 : 17,
+        fontSize: rfs(17),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         flex: 1,
     },
     circleCardDivider: {
-        height: 1,
+        height: hpx(1),
         backgroundColor: colors.border.grey,
         marginBottom: spacing.sm,
     },
@@ -524,7 +504,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.xs,
         fontWeight: typography.fontWeight.medium,
         color: colors.text.dark,
-        marginLeft: 4,
+        marginLeft: wpx(4),
     },
     membersRow: {
         flexDirection: 'row',
@@ -533,7 +513,7 @@ const styles = StyleSheet.create({
     membersText: {
         fontSize: typography.fontSize.xs,
         color: colors.text.grey,
-        marginLeft: 4,
+        marginLeft: wpx(4),
     },
     // Action Buttons
     actionButtonsContainer: {
@@ -553,12 +533,12 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 6,
+        gap: wpx(6),
         backgroundColor: colors.primary.light,
         paddingVertical: spacing.md,
         paddingHorizontal: spacing.lg,
         borderRadius: borderRadius.lg,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
     },
     joinCircleButtonText: {
@@ -571,7 +551,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.xl,
         padding: spacing.md,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
     },
     collectiveItem: {
@@ -595,13 +575,13 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.lg,
         padding: spacing.md,
         marginBottom: spacing.sm,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
     },
     encouragementAvatar: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
+        width: wpx(36),
+        height: hpx(36),
+        borderRadius: wpx(18),
         backgroundColor: colors.cards.mint,
         alignItems: 'center',
         justifyContent: 'center',
@@ -614,7 +594,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.sm,
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
-        marginBottom: 2,
+        marginBottom: hpx(2),
     },
     encouragementSender: {
         fontSize: typography.fontSize.xs,
@@ -624,7 +604,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 6,
+        gap: wpx(6),
         backgroundColor: colors.button.primary,
         borderRadius: borderRadius.lg,
         paddingVertical: spacing.md,
@@ -646,13 +626,13 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.lg,
         padding: spacing.md,
         marginBottom: spacing.md,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
     },
     challengeIconContainer: {
-        width: 36,
-        height: 36,
-        borderRadius: 8,
+        width: wpx(36),
+        height: hpx(36),
+        borderRadius: wpx(8),
         backgroundColor: colors.cards.mint,
         alignItems: 'center',
         justifyContent: 'center',
@@ -682,22 +662,22 @@ const styles = StyleSheet.create({
         color: colors.text.grey,
     },
     challengeProgressBarContainer: {
-        height: 5,
+        height: hpx(5),
         backgroundColor: colors.border.light,
-        borderRadius: 3,
+        borderRadius: wpx(3),
         overflow: 'hidden',
         marginBottom: spacing.xs,
     },
     challengeProgressBar: {
         height: '100%',
         backgroundColor: colors.primary.sage,
-        borderRadius: 3,
+        borderRadius: wpx(3),
     },
     joinButton: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 4,
+        gap: wpx(4),
         alignSelf: 'flex-start',
         backgroundColor: colors.button.primary,
         paddingVertical: spacing.xs,
@@ -714,7 +694,7 @@ const styles = StyleSheet.create({
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.xl,
         padding: spacing.md,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
     },
     featuredCircleHeader: {
@@ -749,25 +729,25 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.xl,
         paddingHorizontal: spacing.lg,
         alignItems: 'center',
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: '#fff',
     },
     // Illustration
     illustrationContainer: {
-        width: 100,
-        height: 80,
+        width: wpx(100),
+        height: hpx(80),
         marginBottom: spacing.lg,
         alignItems: 'center',
         justifyContent: 'center',
         position: 'relative',
     },
     warningIcon: {
-        height: 100,
-        width: 100,
+        height: hpx(100),
+        width: wpx(100),
         resizeMode: 'contain',
     },
     inviteText: {
-        fontSize: isSmallDevice ? 15 : 17,
+        fontSize: rfs(17),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         marginBottom: spacing.lg,
@@ -805,7 +785,7 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.md,
         paddingHorizontal: spacing.sm,
         borderRadius: borderRadius.sm,
-        borderWidth: 1.5,
+        borderWidth: wpx(1.5),
         borderColor: colors.border.grey,
         flex: 1,
         flexWrap: 'nowrap',
@@ -831,10 +811,10 @@ const styles = StyleSheet.create({
         borderRadius: borderRadius.xl,
         padding: spacing.lg,
         width: '100%',
-        maxWidth: 340,
+        maxWidth: wpx(340),
     },
     modalTitle: {
-        fontSize: isSmallDevice ? 18 : 20,
+        fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         textAlign: 'center',
@@ -860,7 +840,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: spacing.md,
         paddingVertical: spacing.md,
         marginBottom: spacing.lg,
-        borderWidth: 1,
+        borderWidth: wpx(1),
         borderColor: colors.border.light,
     },
     modalInput: {
@@ -911,7 +891,7 @@ const styles = StyleSheet.create({
     pendingLabel: {
         backgroundColor: '#FF9800' + '20',
         borderRadius: borderRadius.sm,
-        paddingVertical: 2,
+        paddingVertical: hpx(2),
         paddingHorizontal: spacing.xs,
     },
     pendingLabelText: {
