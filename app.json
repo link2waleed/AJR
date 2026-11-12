@@ -2,7 +2,7 @@
   "expo": {
     "name": "AJR",
     "slug": "AJR",
-    "version": "1.0.2",
+    "version": "1.0.5",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -12,24 +12,27 @@
     },
     "ios": {
       "supportsTablet": false,
-      "buildNumber": "15",
+      "buildNumber": "27",
       "bundleIdentifier": "com.my.AJR",
-      "appleTeamId": "886WD44FQB",
+      "appleTeamId": "PC29FS8HQP",
       "googleServicesFile": "./GoogleService-Info.plist",
       "entitlements": {
         "com.apple.security.application-groups": [
-          "group.com.my.AJR"
+          "group.team886wd44fqb.ajr.app"
         ],
         "com.apple.developer.usernotifications.time-sensitive": true
       },
       "infoPlist": {
+        "UIBackgroundModes": [
+          "audio"
+        ],
         "NSLocationWhenInUseUsageDescription": "This app uses your location to provide location-based features.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "This app uses your location to provide location-based features."
       }
     },
     "scheme": "ajr",
     "android": {
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
@@ -73,7 +76,8 @@
       ],
       "@bacons/apple-targets",
       "@react-native-firebase/messaging",
-      "./plugins/android-widgets"
+      "./plugins/android-widgets",
+      "./plugins/ios-xcodeproj-compat"
     ]
   }
 }

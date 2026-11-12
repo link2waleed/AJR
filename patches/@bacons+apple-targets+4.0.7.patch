@@ -1,0 +1,44 @@
+diff --git a/node_modules/@bacons/apple-targets/build/with-xcode-changes.js b/node_modules/@bacons/apple-targets/build/with-xcode-changes.js
+index 343bcb9..7f17942 100644
+--- a/node_modules/@bacons/apple-targets/build/with-xcode-changes.js
++++ b/node_modules/@bacons/apple-targets/build/with-xcode-changes.js
+@@ -207,20 +207,26 @@ async function applyXcodeChanges(config, project, props) {
+         }
+     }
+     if (targetToUpdate) {
+-        // Remove existing build phases
+-        targetToUpdate.props.buildConfigurationList.props.buildConfigurations.forEach((config) => {
+-            config.getReferrers().forEach((ref) => {
+-                ref.removeReference(config.uuid);
++        // PATCH (AJR): keep a reference to the old list. removeReference() on the
++        // target clears target.props.buildConfigurationList, so reading it again
++        // afterwards crashed with "Cannot read properties of undefined
++        // (reading 'removeFromProject')" whenever the target already existed.
++        const oldConfigurationList = targetToUpdate.props.buildConfigurationList;
++        if (oldConfigurationList) {
++            // Remove existing build configurations
++            [...(oldConfigurationList.props.buildConfigurations || [])].forEach((config) => {
++                config.getReferrers().forEach((ref) => {
++                    ref.removeReference(config.uuid);
++                });
++                config.removeFromProject();
+             });
+-            config.removeFromProject();
+-        });
+-        // Remove existing build configuration list
+-        targetToUpdate.props.buildConfigurationList
+-            .getReferrers()
+-            .forEach((ref) => {
+-            ref.removeReference(targetToUpdate.props.buildConfigurationList.uuid);
+-        });
+-        targetToUpdate.props.buildConfigurationList.removeFromProject();
++            // Remove existing build configuration list
++            const oldUuid = oldConfigurationList.uuid;
++            oldConfigurationList.getReferrers().forEach((ref) => {
++                ref.removeReference(oldUuid);
++            });
++            oldConfigurationList.removeFromProject();
++        }
+         // Create new build phases
+         targetToUpdate.props.buildConfigurationList =
+             (0, configuration_list_1.createConfigurationListForType)(project, props);
