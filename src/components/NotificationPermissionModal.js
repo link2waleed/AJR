@@ -125,6 +125,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(16),
         fontWeight: typography.fontWeight.semibold,
         color: '#FFFFFF',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     secondaryButton: {
         paddingVertical: hpx(12),

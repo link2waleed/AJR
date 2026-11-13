@@ -38,7 +38,7 @@ const StepIndicator = ({ currentStep, totalSteps = 2 }) => (
                                 isCompleted && styles.stepCircleCompleted,
                             ]}
                         >
-                            <Text
+                            <Text maxFontSizeMultiplier={1}
                                 style={[
                                     styles.stepNumber,
                                     (isActive || isCompleted) && styles.stepNumberActive,
@@ -222,6 +222,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(20),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     // Step Indicator
@@ -351,6 +352,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.sm,
         color: colors.text.dark,
         marginLeft: spacing.sm,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Warning
     warningContainer: {
@@ -367,6 +369,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.sm,
         color: colors.text.grey,
         marginLeft: spacing.sm,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Bottom Button
     bottomButtonContainer: {
@@ -388,6 +391,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.md,
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.primary,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 });
 

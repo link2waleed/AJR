@@ -249,6 +249,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     headerRight: { width: wpx(40) },
     infoCard: {
@@ -299,7 +300,7 @@ const styles = StyleSheet.create({
     optionTitleSelected: { color: colors.primary.darkSage, fontWeight: typography.fontWeight.semibold },
     optionSubtitle: { fontSize: rfs(12), color: colors.text.grey, marginTop: hpx(2) },
     badge: { flexDirection: 'row', alignItems: 'center', marginTop: hpx(4) },
-    badgeText: { fontSize: rfs(11), color: colors.primary.darkSage, marginLeft: wpx(4) },
+    badgeText: { fontSize: rfs(11), color: colors.primary.darkSage, marginLeft: wpx(4), flexShrink: 1 },
     separator: {
         height: hpx(1),
         backgroundColor: 'rgba(0,0,0,0.04)',

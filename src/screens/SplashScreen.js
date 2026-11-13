@@ -12,6 +12,7 @@ import { GradientBackground } from '../components';
 import { spacing } from '../theme';
 import auth from '@react-native-firebase/auth';
 import FirebaseService from '../services/FirebaseService';
+import { isGrandfatheredUser } from '../services/subscriptionAccess';
 import RevenueCatService from '../services/RevenueCatService';
 import firebase from '@react-native-firebase/app';
 import { ensureFirebaseApp } from '../services/FirebaseInit';
@@ -156,18 +157,8 @@ const SplashScreen = ({ navigation }) => {
                                     isFirebasePro = true;
                                 }
 
-                                // ── Grandfather Logic ──
-                                // Users created before this date get to keep the free tier
-                                let isGrandfathered = false;
-                                try {
-                                    const cutoffDate = new Date('2026-07-01T00:00:00Z');
-                                    const creationTime = new Date(currentUser.metadata.creationTime);
-                                    if (creationTime < cutoffDate) {
-                                        isGrandfathered = true;
-                                    }
-                                } catch (e) {
-                                    console.warn('Error checking grandfather status:', e);
-                                }
+                                // Accounts created before the paywall launched keep full access
+                                const isGrandfathered = isGrandfatheredUser(currentUser);
 
                                 if (hasSub || isFirebasePro || isGrandfathered) {
                                     navigation.replace('MainApp');
@@ -198,18 +189,8 @@ const SplashScreen = ({ navigation }) => {
                                             isFirebasePro = true;
                                         }
 
-                                        // ── Grandfather Logic ──
-                                        // Users created before this date get to keep the free tier
-                                        let isGrandfathered = false;
-                                        try {
-                                            const cutoffDate = new Date('2026-07-01T00:00:00Z');
-                                            const creationTime = new Date(currentUser.metadata.creationTime);
-                                            if (creationTime < cutoffDate) {
-                                                isGrandfathered = true;
-                                            }
-                                        } catch (e) {
-                                            console.warn('Error checking grandfather status:', e);
-                                        }
+                                        // Accounts created before the paywall launched keep full access
+                                        const isGrandfathered = isGrandfatheredUser(currentUser);
 
                                         if (hasSub || isFirebasePro || isGrandfathered) {
                                             navigation.replace('MainApp');

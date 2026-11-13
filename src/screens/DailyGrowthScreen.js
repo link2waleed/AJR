@@ -548,6 +548,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(18),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     scrollView: {
@@ -618,11 +619,13 @@ const styles = StyleSheet.create({
         fontSize: rfs(17),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     activityPercent: {
         fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     progressBarContainer: {
         height: hpx(6),
@@ -667,6 +670,7 @@ const styles = StyleSheet.create({
         fontWeight: typography.fontWeight.medium,
         color: '#FFFFFF',
         marginRight: spacing.xs,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Message Card
     messageCard: {
@@ -703,6 +707,7 @@ const styles = StyleSheet.create({
         fontWeight: typography.fontWeight.medium,
         color: '#FFFFFF',
         marginRight: spacing.xs,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Inspiration Section
     inspirationSection: {

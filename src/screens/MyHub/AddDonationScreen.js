@@ -204,9 +204,9 @@ const AddDonationScreen = ({ navigation }) => {
                             <View style={styles.modalContent}>
                                 <Text style={styles.modalTitle}>Select Date</Text>
                                 <View style={styles.dateInputsRow}>
-                                    <View style={styles.dateInputGroup}>
+                                    <View /* large-text-ok: 2-4 char label, inputs capped */ style={styles.dateInputGroup}>
                                         <Text style={styles.dateLabel}>DD</Text>
-                                        <TextInput
+                                        <TextInput maxFontSizeMultiplier={1}
                                             style={styles.dateInput}
                                             value={tempDay}
                                             onChangeText={setTempDay}
@@ -215,9 +215,9 @@ const AddDonationScreen = ({ navigation }) => {
                                             placeholder="DD"
                                         />
                                     </View>
-                                    <View style={styles.dateInputGroup}>
+                                    <View /* large-text-ok: 2-4 char label, inputs capped */ style={styles.dateInputGroup}>
                                         <Text style={styles.dateLabel}>MM</Text>
-                                        <TextInput
+                                        <TextInput maxFontSizeMultiplier={1}
                                             style={styles.dateInput}
                                             value={tempMonth}
                                             onChangeText={setTempMonth}
@@ -226,9 +226,9 @@ const AddDonationScreen = ({ navigation }) => {
                                             placeholder="MM"
                                         />
                                     </View>
-                                    <View style={styles.dateInputGroup}>
+                                    <View /* large-text-ok: 2-4 char label, inputs capped */ style={styles.dateInputGroup}>
                                         <Text style={styles.dateLabel}>YYYY</Text>
-                                        <TextInput
+                                        <TextInput maxFontSizeMultiplier={1}
                                             style={[styles.dateInput, { width: 80 }]}
                                             value={tempYear}
                                             onChangeText={setTempYear}
@@ -289,6 +289,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.lg,
         fontWeight: typography.fontWeight.bold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     scrollContent: {
@@ -353,6 +354,7 @@ const styles = StyleSheet.create({
         color: '#FFFFFF',
         fontSize: rfs(16),
         fontWeight: '600',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Modal Styles
     modalOverlay: {

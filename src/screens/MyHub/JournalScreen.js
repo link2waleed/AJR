@@ -196,6 +196,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.lg,
         fontWeight: typography.fontWeight.bold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     scrollContent: {
@@ -229,6 +230,7 @@ const styles = StyleSheet.create({
     statLabel: {
         fontSize: rfs(12),
         color: colors.text.grey,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     statValue: {
         fontSize: rfs(32),
@@ -262,6 +264,7 @@ const styles = StyleSheet.create({
     dateContainer: {
         flexDirection: 'row',
         alignItems: 'center',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     dateDay: {
         fontSize: rfs(18),
@@ -269,6 +272,7 @@ const styles = StyleSheet.create({
         color: colors.text.black,
         marginRight: wpx(6),
         fontFamily: 'serif', // Trying serif to match the image style
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     dateRightColumn: {
         justifyContent: 'center',

@@ -72,6 +72,7 @@ const styles = StyleSheet.create({
     text: {
         fontWeight: typography.fontWeight.medium,
         color: colors.text.dark,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     iconContainer: {
         marginLeft: spacing.sm,

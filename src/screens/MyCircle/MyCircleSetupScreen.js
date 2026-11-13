@@ -190,6 +190,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(16),
         color: colors.text.black,
         marginRight: spacing.xs,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 });
 

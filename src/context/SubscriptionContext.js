@@ -13,11 +13,14 @@ import { Alert, Platform, AppState } from 'react-native';
 import auth from '@react-native-firebase/auth';
 import RevenueCatService, { ENTITLEMENT_ID } from '../services/RevenueCatService';
 import FirebaseService from '../services/FirebaseService';
+import { isGrandfatheredUser } from '../services/subscriptionAccess';
 
 // ── Context & Hook ──────────────────────────────────────────────────────────
 
 const SubscriptionContext = createContext({
-    isProUser: false,
+    isProUser: false,        // paid subscription (RevenueCat)
+    isGrandfathered: false,  // account predates the paywall — free full access
+    hasPremiumAccess: false, // isProUser || isGrandfathered: use this for "has full access" UI
     offerings: null,
     customerInfo: null,
     loading: true,
@@ -42,6 +45,7 @@ export const useSubscription = () => {
 
 export const SubscriptionProvider = ({ children }) => {
     const [isProUser, setIsProUser] = useState(false);
+    const [isGrandfathered, setIsGrandfathered] = useState(() => isGrandfatheredUser(auth().currentUser));
     const [offerings, setOfferings] = useState(null);
     const [customerInfo, setCustomerInfo] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -118,6 +122,7 @@ export const SubscriptionProvider = ({ children }) => {
     // Listen for auth state changes to link RevenueCat user
     useEffect(() => {
         const unsubscribe = auth().onAuthStateChanged(async (user) => {
+            setIsGrandfathered(isGrandfatheredUser(user));
             if (!initRef.current) return; // Wait for RC init
 
             try {
@@ -289,6 +294,8 @@ export const SubscriptionProvider = ({ children }) => {
 
     const value = {
         isProUser,
+        isGrandfathered,
+        hasPremiumAccess: isProUser || isGrandfathered,
         offerings,
         customerInfo,
         loading,

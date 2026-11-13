@@ -328,6 +328,7 @@ const styles = StyleSheet.create({
         fontSize: fs(18),
         fontWeight: '700',
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     mainCard: {
@@ -440,6 +441,7 @@ const styles = StyleSheet.create({
         fontSize: fs(12),
         fontWeight: '500',
         color: '#666666',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     completionBadge: {
         marginTop: hpx(8),

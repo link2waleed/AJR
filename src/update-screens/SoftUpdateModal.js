@@ -64,14 +64,14 @@ const SoftUpdateModal = ({ visible, config, onDismiss }) => {
 
                     {/* Close × */}
                     <TouchableOpacity style={styles.closeBtn} onPress={onDismiss} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }} id="soft-update-close">
-                        <Text style={styles.closeBtnText}>✕</Text>
+                        <Text maxFontSizeMultiplier={1} style={styles.closeBtnText}>✕</Text>
                     </TouchableOpacity>
 
                     {/* Icon */}
                     <View style={styles.iconWrapper}>
                         <View style={styles.iconGlow} />
                         <View style={styles.iconInner}>
-                            <Text style={styles.iconEmoji}>🌿</Text>
+                            <Text maxFontSizeMultiplier={1} style={styles.iconEmoji}>🌿</Text>
                         </View>
                     </View>
 

@@ -76,6 +76,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.lg,
         fontWeight: typography.fontWeight.bold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     scrollContent: { paddingHorizontal: spacing.lg, paddingBottom: hpx(40), paddingTop: hpx(10) },

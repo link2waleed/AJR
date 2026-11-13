@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView, ActivityIndicator, FlatList, Modal, ToastAndroid, Platform, TextInput, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView, ActivityIndicator, FlatList, Modal, ToastAndroid, Platform, TextInput, Image, useWindowDimensions } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert } from 'react-native';
@@ -17,6 +17,9 @@ import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
 
 const SurahDetailScreen = ({ navigation, route }) => {
+    // Above default text size, stack the ayah info bar so nothing gets squeezed
+    const { fontScale } = useWindowDimensions();
+    const largeText = fontScale > 1.1;
     const { surah, juz, initialTab, initialAyahNumber, initialAyahSurahNumber } = route.params;
     const [activeTab, setActiveTab] = useState(initialTab || 'Translation');
 
@@ -547,7 +550,7 @@ const SurahDetailScreen = ({ navigation, route }) => {
                             )}
                             {filterJihad(ayah.text)}
                             <View style={styles.ayahMarker}>
-                                <Text style={styles.markerText}>{ayah.numberInSurah}</Text>
+                                <Text maxFontSizeMultiplier={1} style={styles.markerText}>{ayah.numberInSurah}</Text>
                             </View>
                             {index < array.length - 1 ? '   ' : ''}
                         </React.Fragment>
@@ -617,13 +620,13 @@ const SurahDetailScreen = ({ navigation, route }) => {
                         )}
 
                         {/* Top Info Bar */}
-                        <View style={styles.infoBar}>
-                            <View style={styles.translationInfo}>
+                        <View style={[styles.infoBar, largeText && styles.infoBarStacked]}>
+                            <View style={[styles.translationInfo, largeText && styles.translationInfoStacked]}>
                                 <Text style={styles.translationBy}>Translation by</Text>
                                 <Text style={styles.translatorName}>Mishary Alafasy,</Text>
                                 <Text style={styles.translatorName}>The Clear Quran</Text>
                             </View>
-                            <View style={styles.rightActions}>
+                            <View style={[styles.rightActions, largeText && styles.rightActionsStacked]}>
                                 <TouchableOpacity style={styles.infoRow} onPress={() => {
                                     const sNum = surahMeta ? surahMeta.number : targetId;
                                     fetchSurahInfo(sNum);
@@ -675,8 +678,8 @@ const SurahDetailScreen = ({ navigation, route }) => {
                         <TouchableOpacity onPress={handleBack} style={styles.headerIcon}>
                             <Ionicons name="arrow-back" size={24} color={colors.text.black} />
                         </TouchableOpacity>
-                        <View style={{ alignItems: 'center' }}>
-                            <Text style={styles.headerTitle}>{headerTitle}</Text>
+                        <View style={{ alignItems: 'center', flex: 1 }}>
+                            <Text style={[styles.headerTitle, { textAlign: 'center' }]}>{headerTitle}</Text>
                         </View>
                         <View style={{ width: 40 }} />
                     </View>
@@ -690,11 +693,11 @@ const SurahDetailScreen = ({ navigation, route }) => {
                             <Text style={styles.settingsLabel}>Font Size</Text>
                             <View style={styles.stepperContainer}>
                                 <TouchableOpacity onPress={() => setFontSize(f => Math.max(12, f - 1))} style={styles.stepperBtn}>
-                                    <Text style={styles.stepperText}>-</Text>
+                                    <Text maxFontSizeMultiplier={1} style={styles.stepperText}>-</Text>
                                 </TouchableOpacity>
                                 <Text style={styles.currentFontSize}>A</Text>
                                 <TouchableOpacity onPress={() => setFontSize(f => Math.min(30, f + 1))} style={styles.stepperBtn}>
-                                    <Text style={styles.stepperText}>+</Text>
+                                    <Text maxFontSizeMultiplier={1} style={styles.stepperText}>+</Text>
                                 </TouchableOpacity>
                             </View>
                         </View>
@@ -728,7 +731,7 @@ const SurahDetailScreen = ({ navigation, route }) => {
                     </View>
 
                     {loading ? (
-                        <View style={styles.loadingContainer}>
+                        <View /* large-text-ok: large fixed container, text has room */ style={styles.loadingContainer}>
                             <ActivityIndicator size="large" color={colors.primary.darkSage} />
                             <Text style={styles.loadingText}>Fetching Ayahs...</Text>
                         </View>
@@ -1164,6 +1167,7 @@ const styles = StyleSheet.create({
         fontWeight: '600',
         marginLeft: 8,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     stepperContainer: {
         flexDirection: 'row',
@@ -1236,6 +1240,7 @@ const styles = StyleSheet.create({
         color: colors.text.black,
         fontWeight: '600',
         marginLeft: 8,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     timerDot: {
         width: 8,
@@ -1304,8 +1309,16 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         marginBottom: 15,
     },
+    // Larger system text: actions go under the translator info instead of squeezing it
+    infoBarStacked: {
+        flexDirection: 'column',
+    },
     translationInfo: {
         flex: 1,
+    },
+    translationInfoStacked: {
+        flex: 0,
+        marginBottom: 8,
     },
     translationBy: {
         fontSize: 12,
@@ -1324,6 +1337,9 @@ const styles = StyleSheet.create({
     rightActions: {
         alignItems: 'flex-end',
     },
+    rightActionsStacked: {
+        alignItems: 'flex-start',
+    },
     infoRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -1341,6 +1357,7 @@ const styles = StyleSheet.create({
         marginLeft: 5,
         color: colors.text.black,
         fontWeight: '500',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     textsContainer: {
         alignItems: 'center',
@@ -1373,6 +1390,7 @@ const styles = StyleSheet.create({
         marginLeft: 6,
         color: colors.text.black,
         fontWeight: '500',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     readingCard: {
         backgroundColor: 'rgba(255, 255, 255, 0.7)',
@@ -1420,6 +1438,7 @@ const styles = StyleSheet.create({
         fontSize: 13,
         color: colors.text.grey,
         fontWeight: '600',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     readingActionBar: {
         flexDirection: 'row',
@@ -1442,6 +1461,7 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: 'bold',
         marginRight: 10,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     readingFavoriteBtn: {
         width: 55,
@@ -1504,6 +1524,7 @@ const styles = StyleSheet.create({
         color: '#FFFFFF',
         fontSize: 16,
         fontWeight: typography.fontWeight.semibold,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     continueReadingMainBtn: {
         backgroundColor: '#7A9181',
@@ -1519,6 +1540,7 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: 'bold',
         marginRight: 10,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     modalOverlay: {
         flex: 1,
@@ -1546,6 +1568,7 @@ const styles = StyleSheet.create({
         fontSize: 20,
         fontWeight: 'bold',
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     modalContent: {
         padding: 20,
@@ -1623,6 +1646,7 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: 'normal',
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     surahInfoDescriptionText: {
         fontSize: 14,
@@ -1715,6 +1739,7 @@ const styles = StyleSheet.create({
         color: '#FFFFFF',
         fontSize: 16,
         fontWeight: 'bold',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     closeReflectionModalBtn: {
         position: 'absolute',

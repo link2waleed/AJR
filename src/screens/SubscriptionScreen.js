@@ -25,6 +25,7 @@ const SubscriptionScreen = ({ navigation, route }) => {
         offerings,
         purchasing,
         isProUser,
+        hasPremiumAccess,
         purchaseMonthly,
         purchaseYearly,
         restorePurchases,
@@ -77,8 +78,8 @@ const SubscriptionScreen = ({ navigation, route }) => {
         }
     };
 
-    // Already a pro user — show active status
-    if (isProUser && fromSettings) {
+    // Already has full access (subscriber or grandfathered) — show active status
+    if (hasPremiumAccess && fromSettings) {
         return (
             <View style={styles.container}>
                 <TouchableOpacity
@@ -95,6 +96,7 @@ const SubscriptionScreen = ({ navigation, route }) => {
                     <Text style={styles.activeSubtitle}>
                         You have full access to AJR. JazakAllahu Khairan for your support!
                     </Text>
+                    {isProUser && (
                     <TouchableOpacity
                         style={styles.manageButton}
                         onPress={() => {
@@ -108,6 +110,7 @@ const SubscriptionScreen = ({ navigation, route }) => {
                         <Text style={styles.manageButtonText}>Manage Subscription</Text>
                         <Ionicons name="open-outline" size={16} color={colors.primary.sage} />
                     </TouchableOpacity>
+                    )}
                 </View>
             </View>
         );
@@ -404,6 +407,7 @@ const styles = StyleSheet.create({
         fontWeight: typography.fontWeight.medium,
         color: colors.primary.sage,
         marginRight: spacing.sm,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     // ── Title ──
@@ -501,6 +505,7 @@ const styles = StyleSheet.create({
         fontFamily: 'Jost_500Medium',
         color: '#8A8A8A',
         letterSpacing: rfs(1),
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     planLabelMuted: {
         color: '#9E9E9E',
@@ -525,11 +530,13 @@ const styles = StyleSheet.create({
         fontSize: rfs(26),
         fontFamily: 'LibreBaskerville_700Bold',
         color: '#1A1A1A',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     planPeriod: {
         fontSize: rfs(14),
         fontFamily: 'Jost_400Regular',
         color: '#9E9E9E',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     planSubtext: {
         fontSize: rfs(13),
@@ -602,6 +609,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(12),
         fontFamily: 'Jost_400Regular',
         color: '#9E9E9E',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     // ── Bottom Links ──

@@ -1400,7 +1400,7 @@ const HomeScreen = ({ navigation }) => {
                         <Text style={styles.locationCity}>{displayData.city}</Text>
                         <View style={styles.weatherRow}>
                             <Ionicons name={weatherIcon} size={20} color={colors.text.black} />
-                            <Text style={styles.temperature}>{displayData.temperature}</Text>
+                            <Text style={styles.temperature} numberOfLines={1}>{displayData.temperature}</Text>
                         </View>
                     </View>
                     <View style={styles.locationRight}>
@@ -1836,7 +1836,11 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         justifyContent: 'space-between',
     },
-    locationLeft: { justifyContent: 'space-between' },
+    locationLeft: {
+        justifyContent: 'space-between',
+        maxWidth: '45%', // short content keeps its width; a long city name wraps
+        marginRight: spacing.sm,
+    },
     locationCity: {
         fontSize: rfs(17),
         fontWeight: typography.fontWeight.medium,
@@ -1853,21 +1857,25 @@ const styles = StyleSheet.create({
         color: colors.text.black,
         marginLeft: spacing.xs,
         fontWeight: typography.fontWeight.bold,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     locationRight: {
         alignItems: 'flex-end',
-        justifyContent: 'space-between'
+        justifyContent: 'space-between',
+        flexShrink: 1, // dates wrap inside the card instead of running off it
     },
     hijriDate: {
         fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
         marginBottom: hpx(2),
+        textAlign: 'right',
     },
     gregorianDate: {
         fontSize: rfs(15),
         color: colors.text.black,
         fontWeight: typography.fontWeight.medium,
+        textAlign: 'right',
     },
     locationTapHint: {
         flexDirection: 'row',
@@ -1882,6 +1890,7 @@ const styles = StyleSheet.create({
         color: colors.primary.sage,
         marginLeft: spacing.xs,
         fontWeight: typography.fontWeight.medium,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Next Prayer Card with Refresh Button
     nextPrayerCard: {
@@ -2040,7 +2049,8 @@ const styles = StyleSheet.create({
         fontSize: rfs(18),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
-        marginBottom:hpx(8)
+        marginBottom:hpx(8),
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     duaArabic: {
         fontSize: rfs(18),
@@ -2130,6 +2140,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(18),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     adhkarList: {
         backgroundColor: 'transparent',
@@ -2323,6 +2334,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(16),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     audioTimeSlash: {
         fontSize: rfs(16),

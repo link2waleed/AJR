@@ -12,7 +12,8 @@
     "verify:prayer-accuracy": "node --experimental-detect-module scripts/prayer-times/verify.mjs",
     "verify:prayer-dst": "node --experimental-detect-module scripts/prayer-times/verify-dst.mjs",
     "verify:prayer-notifications": "node --experimental-detect-module --import ./scripts/prayer-times/harness/register.mjs scripts/prayer-times/verify-notifications.mjs",
-    "fetch:prayer-fixtures": "node scripts/prayer-times/fetch-fixtures.mjs"
+    "fetch:prayer-fixtures": "node scripts/prayer-times/fetch-fixtures.mjs",
+    "check:large-text": "node scripts/check-large-text.cjs"
   },
   "dependencies": {
     "@bacons/apple-targets": "^4.0.6",

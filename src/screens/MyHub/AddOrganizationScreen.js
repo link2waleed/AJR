@@ -173,6 +173,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.lg,
         fontWeight: typography.fontWeight.bold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     scrollContent: {
@@ -233,6 +234,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(15),
         fontWeight: '500',
         color: colors.text.grey,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Color Grid
     colorGrid: {
@@ -273,6 +275,7 @@ const styles = StyleSheet.create({
         color: '#FFFFFF',
         fontSize: rfs(16),
         fontWeight: '600',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 });
 

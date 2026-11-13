@@ -266,6 +266,10 @@ const TabItem = ({ icon, label, active }) => (
 );
 
 const styles = StyleSheet.create({
+    summaryInfo: {
+        flexShrink: 1, // long amounts wrap instead of pushing the icon out
+        marginRight: spacing.sm,
+    },
     safeArea: {
         flex: 1,
     },
@@ -287,6 +291,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.lg,
         fontWeight: typography.fontWeight.bold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     scrollContent: {
@@ -327,6 +332,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.md,
         fontWeight: typography.fontWeight.bold,
         color: colors.text.dark,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     addButton: {
         backgroundColor: 'rgba(255,255,255,0.5)',
@@ -386,6 +392,7 @@ const styles = StyleSheet.create({
         fontWeight: typography.fontWeight.medium,
         color: colors.text.dark,
         marginBottom: hpx(2),
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     itemLink: {
         fontSize: typography.fontSize.xs,

@@ -447,6 +447,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     // Section
@@ -505,6 +506,7 @@ const styles = StyleSheet.create({
         fontWeight: typography.fontWeight.medium,
         color: colors.text.dark,
         marginLeft: wpx(4),
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     membersRow: {
         flexDirection: 'row',
@@ -514,6 +516,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.xs,
         color: colors.text.grey,
         marginLeft: wpx(4),
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Action Buttons
     actionButtonsContainer: {
@@ -545,6 +548,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.md,
         fontWeight: typography.fontWeight.medium,
         color: colors.text.dark,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Collective AJR
     collectiveCard: {
@@ -656,10 +660,12 @@ const styles = StyleSheet.create({
     challengeProgressLabel: {
         fontSize: typography.fontSize.xs,
         color: colors.text.grey,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     challengeProgressPercent: {
         fontSize: typography.fontSize.xs,
         color: colors.text.grey,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     challengeProgressBarContainer: {
         height: hpx(5),
@@ -688,6 +694,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.xs,
         fontWeight: typography.fontWeight.medium,
         color: colors.text.primary,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Featured Circle Card (with circles state)
     featuredCircleCard: {
@@ -776,6 +783,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.md,
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.primary,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     inviteFriendsButton: {
         flexDirection: 'row',
@@ -794,6 +802,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.sm,
         fontWeight: typography.fontWeight.medium,
         color: colors.text.dark,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     buttonIcon: {
         marginLeft: spacing.xxs,
@@ -868,6 +877,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.sm,
         fontWeight: typography.fontWeight.medium,
         color: colors.text.dark,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     modalJoinButton: {
         flex: 1,
@@ -883,6 +893,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.md,
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.primary,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Pending Circle Card Styles
     circleCardPending: {

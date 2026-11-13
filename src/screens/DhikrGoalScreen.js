@@ -225,10 +225,10 @@ const DhikrGoalScreen = ({ navigation, route }) => {
                                                 onPress={() => decrementCounter(dhikr)}
                                                 disabled={loading}
                                             >
-                                                <Text style={styles.counterButtonText}>−</Text>
+                                                <Text maxFontSizeMultiplier={1} style={styles.counterButtonText}>−</Text>
                                             </TouchableOpacity>
 
-                                            <TextInput
+                                            <TextInput maxFontSizeMultiplier={1}
                                                 style={styles.counterInput}
                                                 value={counter === '' ? '' : String(counter)}
                                                 keyboardType="number-pad"
@@ -256,7 +256,7 @@ const DhikrGoalScreen = ({ navigation, route }) => {
                                                 onPress={() => incrementCounter(dhikr)}
                                                 disabled={loading}
                                             >
-                                                <Text style={styles.counterButtonText}>+</Text>
+                                                <Text maxFontSizeMultiplier={1} style={styles.counterButtonText}>+</Text>
                                             </TouchableOpacity>
                                         </View>
                                     )}
@@ -586,6 +586,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.md,
         color: colors.primary.sage,
         fontWeight: typography.fontWeight.medium,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     warningBox: {
         flexDirection: 'row',

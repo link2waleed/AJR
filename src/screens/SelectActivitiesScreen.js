@@ -331,6 +331,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(14),
         color: colors.text.darkMuted,
         marginRight: spacing.xs,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     radioLabelSelected: {
         color: colors.primary.sage,

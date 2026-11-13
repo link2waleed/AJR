@@ -349,6 +349,7 @@ const styles = StyleSheet.create({
         fontWeight: typography.fontWeight.medium,
         color: '#FFFFFF',
         marginRight: spacing.sm,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 });
 

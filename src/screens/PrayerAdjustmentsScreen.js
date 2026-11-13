@@ -59,7 +59,7 @@ const PrayerAdjustmentRow = ({ prayer, offset, onIncrement, onDecrement }) => (
                 <Ionicons name="remove" size={18} color={colors.primary.darkSage} />
             </TouchableOpacity>
 
-            <View style={styles.offsetDisplay}>
+            <View /* large-text-ok: short number between buttons */ style={styles.offsetDisplay}>
                 <Text style={[
                     styles.offsetText,
                     offset !== 0 && styles.offsetTextActive,
@@ -294,6 +294,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     headerRight: {
         width: wpx(40),
@@ -351,6 +352,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         flex: 1,
+        marginRight: spacing.sm, // keep a gap before the −/+ controls
     },
     prayerIconCircle: {
         width: wpx(40),
@@ -439,6 +441,7 @@ const styles = StyleSheet.create({
         fontWeight: typography.fontWeight.semibold,
         color: colors.primary.darkSage,
         marginLeft: spacing.xs,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     summaryChips: {
         flexDirection: 'row',
@@ -473,6 +476,7 @@ const styles = StyleSheet.create({
         fontWeight: typography.fontWeight.medium,
         color: '#E57373',
         marginLeft: spacing.xs,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     resetTextDisabled: {
         color: '#BDBDBD',

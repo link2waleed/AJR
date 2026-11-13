@@ -14,6 +14,7 @@ import {
     Platform,
     UIManager,
     Share,
+    useWindowDimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -126,14 +127,20 @@ const MemberRow = ({ name, role, isCreator, onRemove }) => (
 );
 
 // Legend Item Component - Just a key for the rings
-const LegendItem = ({ color, label }) => (
-    <View style={styles.legendItem}>
+// Labels never break mid-word: with larger system text the legend moves
+// below the rings (see stackLegend) instead of squeezing the words.
+const LegendItem = ({ color, label, stacked }) => (
+    <View style={[styles.legendItem, stacked && styles.legendItemStacked]}>
         <View style={[styles.legendDot, { backgroundColor: color }]} />
-        <Text style={styles.legendText}>{label}</Text>
+        <Text style={styles.legendText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{label}</Text>
     </View>
 );
 
 const CircleDetailScreen = ({ navigation, route }) => {
+    // Respect the phone's text size: above default, the ring legend moves
+    // below the rings so labels have room instead of breaking mid-word.
+    const { fontScale } = useWindowDimensions();
+    const stackLegend = fontScale > 1.1;
     const circleId = route?.params?.circleId;
 
     // State
@@ -690,7 +697,7 @@ const CircleDetailScreen = ({ navigation, route }) => {
                             <View style={styles.pendingHeaderRow}>
                                 <Text style={styles.sectionTitle}>Pending Requests</Text>
                                 <View style={styles.pendingBadge}>
-                                    <Text style={styles.pendingBadgeText}>{pendingMembers.length}</Text>
+                                    <Text maxFontSizeMultiplier={1} style={styles.pendingBadgeText}>{pendingMembers.length}</Text>
                                 </View>
                             </View>
                             <View style={styles.Divider} />
@@ -723,7 +730,7 @@ const CircleDetailScreen = ({ navigation, route }) => {
                     <View style={styles.progressCard}>
                         <Text style={styles.progressSectionTitle}>Today's Group Progress</Text>
                         <View style={styles.progressDivider} />
-                        <View style={styles.progressContent}>
+                        <View style={[styles.progressContent, stackLegend && styles.progressContentStacked]}>
                             <AJRRings
                                 variant="detailed"
                                 progress={circleRingAverages.overall}
@@ -739,22 +746,26 @@ const CircleDetailScreen = ({ navigation, route }) => {
                                 layer3Visible={true}
                                 journalingVisible={true}
                             />
-                            <View style={styles.legendContainer}>
+                            <View style={[styles.legendContainer, stackLegend && styles.legendContainerStacked]}>
                                 <LegendItem
                                     color={colors.rings.layer1}
                                     label="Prayers"
+                                    stacked={stackLegend}
                                 />
                                 <LegendItem
                                     color={colors.rings.layer2}
                                     label="Quran"
+                                    stacked={stackLegend}
                                 />
                                 <LegendItem
                                     color={colors.rings.layer3}
                                     label="Dhikr"
+                                    stacked={stackLegend}
                                 />
                                 <LegendItem
                                     color={colors.rings.innerCircle}
                                     label="Journal"
+                                    stacked={stackLegend}
                                 />
                             </View>
                         </View>
@@ -797,12 +808,12 @@ const CircleDetailScreen = ({ navigation, route }) => {
                 <View style={styles.section}>
                     <View style={styles.encouragementCard}>
                         <View style={styles.challengeHeaderRow}>
-                            <Text style={styles.sectionTitle}>Group Encouragement</Text>
+                            <Text style={[styles.sectionTitle, styles.headerRowTitle]}>Group Encouragement</Text>
                             <TouchableOpacity
-                                style={styles.activeBadge}
+                                style={[styles.activeBadge, styles.headerRowAction]}
                                 onPress={() => setShowNudgeModal(true)}
                             >
-                                <Text style={styles.activeBadgeText}>+ Send Nudge</Text>
+                                <Text style={styles.activeBadgeText} numberOfLines={1}>+ Send Nudge</Text>
                             </TouchableOpacity>
                         </View>
                         <View style={styles.Divider} />
@@ -830,9 +841,9 @@ const CircleDetailScreen = ({ navigation, route }) => {
                     <View style={styles.section}>
                         <View style={styles.challengeCard}>
                             <View style={styles.challengeHeaderRow}>
-                                <Text style={styles.sectionTitle}>Weekly Challenge</Text>
-                                <View style={styles.activeBadge}>
-                                    <Text style={styles.activeBadgeText}>Active</Text>
+                                <Text style={[styles.sectionTitle, styles.headerRowTitle]}>Weekly Challenge</Text>
+                                <View style={[styles.activeBadge, styles.headerRowAction]}>
+                                    <Text style={styles.activeBadgeText} numberOfLines={1}>Active</Text>
                                 </View>
                             </View>
                             <View style={styles.Divider} />
@@ -1051,6 +1062,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     // Stats Row
@@ -1092,6 +1104,7 @@ const styles = StyleSheet.create({
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         marginBottom: spacing.md,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Progress Card
     progressCard: {
@@ -1126,11 +1139,25 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.xs,
         gap: spacing.md,
     },
+    // Larger system text: rings on top, legend centred underneath
+    progressContentStacked: {
+        flexDirection: 'column',
+        justifyContent: 'center',
+    },
     legendContainer: {
         flex: 1,
         justifyContent: 'center',
         alignItems: 'flex-start',
         padding: spacing.xs,
+    },
+    legendContainerStacked: {
+        flex: 0,
+        width: '100%',
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'center',
+        alignItems: 'center',
+        columnGap: spacing.md,
     },
     legendItem: {
         flexDirection: 'row',
@@ -1139,6 +1166,10 @@ const styles = StyleSheet.create({
         marginBottom: spacing.xs,
         flexWrap: 'nowrap',
         width: '100%',
+    },
+    legendItemStacked: {
+        width: 'auto',
+        marginBottom: 0,
     },
     legendDot: {
         width: wpx(12),
@@ -1187,10 +1218,12 @@ const styles = StyleSheet.create({
         fontSize: rfs(17),
         fontWeight: typography.fontWeight.bold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     groupStatText: {
         fontSize: typography.fontSize.sm,
         color: colors.text.dark,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     expandedMemberList: {
         paddingLeft: wpx(44),
@@ -1211,6 +1244,7 @@ const styles = StyleSheet.create({
     expandedMemberName: {
         fontSize: typography.fontSize.sm,
         color: colors.text.grey,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Encouragement Card
     encouragementCard: {
@@ -1248,8 +1282,17 @@ const styles = StyleSheet.create({
     },
     challengeHeaderRow: {
         flexDirection: 'row',
+        flexWrap: 'wrap', // with large system text the action moves to its own line
         justifyContent: 'space-between',
         alignItems: 'center',
+        columnGap: spacing.sm,
+    },
+    headerRowTitle: {
+        flexShrink: 1,
+    },
+    headerRowAction: {
+        flexShrink: 0,
+        marginBottom: spacing.md, // same as sectionTitle so both align when wrapped
     },
     challengeContent: {
         marginTop: spacing.xs,
@@ -1323,11 +1366,13 @@ const styles = StyleSheet.create({
     challengeProgressLabel: {
         fontSize: typography.fontSize.xs,
         color: colors.text.grey,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     challengeProgressPercent: {
         fontSize: typography.fontSize.xs,
         fontWeight: typography.fontWeight.medium,
         color: colors.text.grey,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     challengeProgressBarContainer: {
         height: hpx(6),
@@ -1430,6 +1475,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.sm,
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     showMoreButton: {
         paddingVertical: spacing.sm,
@@ -1454,6 +1500,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.md,
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.primary,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Footer
     footerContainer: {
@@ -1548,6 +1595,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.md,
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.primary,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Admin Badge & Member Management
     adminBadge: {
@@ -1673,6 +1721,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(20),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     nudgeModalSubtitle: {
         fontSize: typography.fontSize.sm,

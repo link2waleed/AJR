@@ -264,6 +264,7 @@ const QiblaFinderScreen = ({ navigation }) => {
 
                     {/* Compass Area */}
                     <View style={styles.compassContainer}>
+                        {/* large-text-ok: large fixed container, text has room */}
                         <View style={{
                             width: COMPASS_SIZE,
                             height: COMPASS_SIZE,
@@ -331,11 +332,11 @@ const QiblaFinderScreen = ({ navigation }) => {
                     <View style={styles.bottomArea}>
                         {aligned ? (
                             <Text style={styles.alignmentText}>
-                                {"You are now aligned to the direction of\nthe Kaaba"}
+                                You are now aligned to the direction of the Kaaba
                             </Text>
                         ) : (
                             <Text style={[styles.alignmentText, styles.alignmentTextInactive]}>
-                                {"Rotate your device to align with\nthe Kaaba"}
+                                Rotate your device to align with the Kaaba
                             </Text>
                         )}
                     </View>
@@ -370,6 +371,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(18),
         fontWeight: '600',
         color: '#2D3D32',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     compassContainer: {
         flex: 1,

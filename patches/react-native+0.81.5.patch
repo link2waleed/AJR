@@ -1,0 +1,60 @@
+diff --git a/node_modules/react-native/Libraries/Components/TextInput/TextInput.js b/node_modules/react-native/Libraries/Components/TextInput/TextInput.js
+index 1e95eb6..53c9421 100644
+--- a/node_modules/react-native/Libraries/Components/TextInput/TextInput.js
++++ b/node_modules/react-native/Libraries/Components/TextInput/TextInput.js
+@@ -885,6 +885,8 @@ const TextInput: component(
+ ) = function TextInput({
+   ref: forwardedRef,
+   allowFontScaling = true,
++  // PATCH (AJR): same app-wide cap as Text.js (keep in sync)
++  maxFontSizeMultiplier = 1.3,
+   rejectResponderTermination = true,
+   underlineColorAndroid = 'transparent',
+   autoComplete,
+@@ -904,6 +906,7 @@ const TextInput: component(
+   return (
+     <InternalTextInput
+       allowFontScaling={allowFontScaling}
++      maxFontSizeMultiplier={maxFontSizeMultiplier}
+       rejectResponderTermination={rejectResponderTermination}
+       underlineColorAndroid={underlineColorAndroid}
+       editable={readOnly !== undefined ? !readOnly : editable}
+diff --git a/node_modules/react-native/Libraries/Text/Text.js b/node_modules/react-native/Libraries/Text/Text.js
+index b08b8f3..178d5d1 100644
+--- a/node_modules/react-native/Libraries/Text/Text.js
++++ b/node_modules/react-native/Libraries/Text/Text.js
+@@ -35,11 +35,18 @@ type TextForwardRef = React.ElementRef<
+  *
+  * @see https://reactnative.dev/docs/text
+  */
++// PATCH (AJR): app-wide cap on how much the phone's text-size setting can
++// enlarge text, so layouts never break at very large accessibility sizes.
++// Text still grows up to 1.3x; any <Text> can override with its own
++// maxFontSizeMultiplier (0 = no cap). Keep in sync with TextInput.js.
++const AJR_DEFAULT_MAX_FONT_SIZE_MULTIPLIER = 1.3;
++
+ const TextImpl: component(
+   ref?: React.RefSetter<TextForwardRef>,
+   ...props: TextProps
+ ) = ({
+   ref: forwardedRef,
++  maxFontSizeMultiplier = AJR_DEFAULT_MAX_FONT_SIZE_MULTIPLIER,
+   accessible,
+   accessibilityLabel,
+   accessibilityState,
+@@ -251,6 +258,7 @@ const TextImpl: component(
+           accessibilityState: _accessibilityState,
+           accessible: _accessible,
+           allowFontScaling: allowFontScaling !== false,
++          maxFontSizeMultiplier,
+           disabled: _disabled,
+           ellipsizeMode: ellipsizeMode ?? 'tail',
+           nativeID: _nativeID,
+@@ -284,6 +292,7 @@ const TextImpl: component(
+         accessibilityState={_accessibilityState}
+         accessible={_accessible}
+         allowFontScaling={allowFontScaling !== false}
++        maxFontSizeMultiplier={maxFontSizeMultiplier}
+         disabled={_disabled}
+         ellipsizeMode={ellipsizeMode ?? 'tail'}
+         nativeID={_nativeID}

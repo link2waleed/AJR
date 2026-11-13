@@ -80,7 +80,7 @@ const HardUpdateScreen = ({ route }) => {
                     <Animated.View style={[styles.iconWrapper, { opacity: iconOpacity, transform: [{ scale: iconScale }] }]}>
                         <Animated.View style={[styles.iconGlow, { transform: [{ scale: pulseAnim }] }]} />
                         <View style={styles.iconInner}>
-                            <Text style={styles.iconEmoji}>⬆</Text>
+                            <Text maxFontSizeMultiplier={1} style={styles.iconEmoji}>⬆</Text>
                         </View>
                     </Animated.View>
 

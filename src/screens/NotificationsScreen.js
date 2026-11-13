@@ -341,6 +341,8 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         gap: spacing.xs,
+        flex: 1, // title takes the middle space and wraps with large system text
+        justifyContent: 'center',
     },
     headerTitle: {
         fontSize: rfs(20),
@@ -437,6 +439,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(13),
         fontWeight: typography.fontWeight.semibold,
         color: '#FFFFFF',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     // ── Legend ──
@@ -472,10 +475,12 @@ const styles = StyleSheet.create({
         fontSize: rfs(13),
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     legendDesc: {
         fontSize: rfs(13),
         color: colors.text.grey,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 });
 

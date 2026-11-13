@@ -11,6 +11,7 @@ import {
     Modal,
     ActivityIndicator,
     Linking,
+    useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors, typography, spacing, borderRadius } from '../theme';
@@ -25,25 +26,32 @@ const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
 const horizontalPadding = isSmallDevice ? spacing.md : spacing.lg;
 
-const SettingItem = ({ icon, title, subtitle, onPress, showArrow = true, rightComponent }) => (
-    <TouchableOpacity
-        style={styles.settingItem}
-        onPress={showArrow && !rightComponent ? onPress : undefined}
-        activeOpacity={0.7}
-        disabled={!showArrow || rightComponent}
-    >
-        <View style={styles.settingIconContainer}>
-            <Ionicons name={icon} size={22} color={colors.primary.sage} />
-        </View>
-        <View style={styles.settingContent}>
-            <Text style={styles.settingTitle}>{title}</Text>
-            {subtitle && <Text style={styles.settingSubtitle}>{subtitle}</Text>}
-        </View>
-        {rightComponent ? rightComponent : (
-            showArrow && <Ionicons name="chevron-forward" size={20} color={colors.text.grey} />
-        )}
-    </TouchableOpacity>
-);
+const SettingItem = ({ icon, title, subtitle, onPress, showArrow = true, rightComponent }) => {
+    // Above default text size, controls (e.g. Standard / Hanafi) go under the
+    // title instead of squeezing it into a sliver beside them.
+    const { fontScale } = useWindowDimensions();
+    const stackControls = !!rightComponent && fontScale > 1.1;
+    return (
+        <TouchableOpacity
+            style={styles.settingItem}
+            onPress={showArrow && !rightComponent ? onPress : undefined}
+            activeOpacity={0.7}
+            disabled={!showArrow || rightComponent}
+        >
+            <View style={styles.settingIconContainer}>
+                <Ionicons name={icon} size={22} color={colors.primary.sage} />
+            </View>
+            <View style={styles.settingContent}>
+                <Text style={styles.settingTitle}>{title}</Text>
+                {subtitle && <Text style={styles.settingSubtitle}>{subtitle}</Text>}
+                {stackControls && <View style={styles.settingControlsStacked}>{rightComponent}</View>}
+            </View>
+            {stackControls ? null : rightComponent ? rightComponent : (
+                showArrow && <Ionicons name="chevron-forward" size={20} color={colors.text.grey} />
+            )}
+        </TouchableOpacity>
+    );
+};
 
 const SectionHeader = ({ title }) => (
     <Text style={styles.sectionHeader}>{title}</Text>
@@ -61,7 +69,8 @@ const ProfileScreen = ({ navigation }) => {
     const { countryName } = useTheme();
 
     // Subscription state
-    const { isProUser } = useSubscription();
+    // Grandfathered users have full access without a subscription: show them the same as subscribers
+    const { hasPremiumAccess } = useSubscription();
 
     // Delete account state
     const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -344,7 +353,7 @@ const ProfileScreen = ({ navigation }) => {
                     <View style={styles.profileCard}>
                         <View style={styles.avatarContainer}>
                             <View style={styles.avatar}>
-                                <Text style={styles.avatarText}>{userData.avatarInitials}</Text>
+                                <Text maxFontSizeMultiplier={1} style={styles.avatarText}>{userData.avatarInitials}</Text>
                             </View>
                         </View>
                         <View style={styles.profileInfo}>
@@ -392,18 +401,18 @@ const ProfileScreen = ({ navigation }) => {
                     <View style={styles.ajrPlusContent}>
                         <Text style={styles.ajrPlusTitle}>AJR Premium</Text>
                         <Text style={styles.ajrPlusSubtitle}>
-                            {isProUser ? 'Active — Full access to AJR' : 'Subscribe to access AJR'}
+                            {hasPremiumAccess ? 'Active — Full access to AJR' : 'Subscribe to access AJR'}
                         </Text>
                     </View>
                     <View style={[
                         styles.ajrPlusStatusBadge,
-                        isProUser ? styles.ajrPlusStatusActive : styles.ajrPlusStatusInactive,
+                        hasPremiumAccess ? styles.ajrPlusStatusActive : styles.ajrPlusStatusInactive,
                     ]}>
                         <Text style={[
                             styles.ajrPlusStatusText,
-                            isProUser ? styles.ajrPlusStatusTextActive : styles.ajrPlusStatusTextInactive,
+                            hasPremiumAccess ? styles.ajrPlusStatusTextActive : styles.ajrPlusStatusTextInactive,
                         ]}>
-                            {isProUser ? 'Active' : 'Upgrade'}
+                            {hasPremiumAccess ? 'Active' : 'Upgrade'}
                         </Text>
                     </View>
                 </TouchableOpacity>
@@ -823,6 +832,11 @@ const styles = StyleSheet.create({
     },
     settingContent: {
         flex: 1,
+        marginRight: spacing.sm, // keep a gap before toggles/arrow when text wraps
+    },
+    settingControlsStacked: {
+        flexDirection: 'row',
+        marginTop: spacing.sm,
     },
     settingTitle: {
         fontSize: rfs(16),
@@ -849,6 +863,7 @@ const styles = StyleSheet.create({
         fontWeight: typography.fontWeight.medium,
         color: '#E57373',
         marginLeft: wpx(4),
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     versionText: {
         fontSize: rfs(12),
@@ -975,6 +990,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(14),
         color: '#D32F2F',
         fontWeight: typography.fontWeight.medium,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     schoolToggleContainer: {
         flexDirection: 'row',
@@ -1053,6 +1069,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(16),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     // ── AJR+ Card ──

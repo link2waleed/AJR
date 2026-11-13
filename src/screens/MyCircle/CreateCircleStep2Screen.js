@@ -44,7 +44,7 @@ const StepIndicator = ({ currentStep, totalSteps = 2 }) => (
                                 isCompleted && styles.stepCircleCompleted,
                             ]}
                         >
-                            <Text
+                            <Text maxFontSizeMultiplier={1}
                                 style={[
                                     styles.stepNumber,
                                     (isActive || isCompleted) && styles.stepNumberActive,
@@ -246,6 +246,7 @@ const styles = StyleSheet.create({
         fontSize: rfs(20),
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     // Step Indicator
@@ -329,11 +330,13 @@ const styles = StyleSheet.create({
     summaryLabel: {
         fontSize: typography.fontSize.sm,
         color: colors.text.grey,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     summaryValue: {
         fontSize: typography.fontSize.sm,
         fontWeight: typography.fontWeight.medium,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Circles Image
     circlesImageContainer: {
@@ -374,6 +377,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.sm,
         color: colors.text.grey,
         marginLeft: spacing.sm,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Bottom Buttons
     bottomButtonContainer: {
@@ -399,6 +403,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.md,
         fontWeight: typography.fontWeight.medium,
         color: colors.text.dark,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     createButton: {
         flex: 1.5,

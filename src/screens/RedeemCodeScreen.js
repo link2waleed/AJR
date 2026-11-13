@@ -111,19 +111,19 @@ const RedeemCodeScreen = ({ navigation, route }) => {
                 <View style={styles.stepsContainer}>
                     <View style={styles.stepRow}>
                         <View style={styles.stepNumber}>
-                            <Text style={styles.stepNumberText}>1</Text>
+                            <Text maxFontSizeMultiplier={1} style={styles.stepNumberText}>1</Text>
                         </View>
                         <Text style={styles.stepText}>Tap "Redeem Offer Code" below</Text>
                     </View>
                     <View style={styles.stepRow}>
                         <View style={styles.stepNumber}>
-                            <Text style={styles.stepNumberText}>2</Text>
+                            <Text maxFontSizeMultiplier={1} style={styles.stepNumberText}>2</Text>
                         </View>
                         <Text style={styles.stepText}>Enter or paste your code</Text>
                     </View>
                     <View style={styles.stepRow}>
                         <View style={styles.stepNumber}>
-                            <Text style={styles.stepNumberText}>3</Text>
+                            <Text maxFontSizeMultiplier={1} style={styles.stepNumberText}>3</Text>
                         </View>
                         <Text style={styles.stepText}>Confirm to activate your Subscription</Text>
                     </View>
@@ -177,6 +177,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.lg,
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     content: {
         flex: 1,

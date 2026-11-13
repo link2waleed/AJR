@@ -460,6 +460,7 @@ const styles = StyleSheet.create({
         fontWeight: typography.fontWeight.semibold,
         color: colors.text.black,
         marginBottom: spacing.xs,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     soundModeSubtext: {
         fontSize: rfs(12),

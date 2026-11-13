@@ -26,6 +26,7 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { SocialButton } from '../components';
 import FirebaseService from '../services/FirebaseService';
+import { isGrandfatheredUser } from '../services/subscriptionAccess';
 import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
@@ -68,17 +69,8 @@ const SignUpScreen = ({ navigation }) => {
                 isFirebasePro = true;
             }
             
-            let isGrandfathered = false;
-            try {
-                const cutoffDate = new Date('2026-07-01T00:00:00Z');
-                const currentUser = userCredential?.user || auth().currentUser;
-                const creationTime = new Date(currentUser.metadata.creationTime);
-                if (creationTime < cutoffDate) {
-                    isGrandfathered = true;
-                }
-            } catch (e) {
-                console.warn('Error checking grandfather status:', e);
-            }
+            // Accounts created before the paywall launched keep full access
+            const isGrandfathered = isGrandfatheredUser(userCredential?.user || auth().currentUser);
             
             if (hasSub || isFirebasePro || isGrandfathered) {
                 navigation.reset({ index: 0, routes: [{ name: 'MainApp' }] });
@@ -472,6 +464,7 @@ const styles = StyleSheet.create({
     linkText: {
         color: colors.text.primary,
         fontSize: rfs(14),
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     linkAction: {
         color: colors.text.primary,

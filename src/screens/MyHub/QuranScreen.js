@@ -89,7 +89,7 @@ const QuranScreen = ({ navigation }) => {
                     onPress={() => navigation.navigate('SurahDetail', { surah: item })}
                 >
                     <View style={styles.numberContainer}>
-                        <Text style={styles.numberText}>{item.number}</Text>
+                        <Text maxFontSizeMultiplier={1} style={styles.numberText}>{item.number}</Text>
                     </View>
                     <View style={styles.itemInfo}>
                         <View style={styles.headerRow}>
@@ -110,7 +110,7 @@ const QuranScreen = ({ navigation }) => {
                     onPress={() => navigation.navigate('SurahDetail', { juz: item })}
                 >
                     <View style={styles.numberContainer}>
-                        <Text style={styles.numberText}>{item.number}</Text>
+                        <Text maxFontSizeMultiplier={1} style={styles.numberText}>{item.number}</Text>
                     </View>
                     <View style={styles.itemInfo}>
                         <Text style={styles.juzRangeText}>{item.range}</Text>
@@ -221,6 +221,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.lg,
         fontWeight: typography.fontWeight.bold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
 
     scrollContent: {
@@ -317,6 +318,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.md,
         fontWeight: typography.fontWeight.bold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     juzRangeText: {
         fontSize: rfs(12),
@@ -327,6 +329,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.md,
         color: colors.text.black,
         fontFamily: 'Uthmanic',
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     detailsText: {
         fontSize: rfs(12),

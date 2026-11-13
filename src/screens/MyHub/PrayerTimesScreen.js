@@ -616,6 +616,7 @@ const styles = StyleSheet.create({
         fontSize: typography.fontSize.lg,
         fontWeight: typography.fontWeight.bold,
         color: colors.text.black,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     scrollContent: {
         paddingHorizontal: spacing.lg,
@@ -821,6 +822,7 @@ const styles = StyleSheet.create({
     inlineLoadingText: {
         fontSize: typography.fontSize.sm,
         color: colors.text.grey,
+        flexShrink: 1, // wrap instead of overflowing with large system text
     },
     prayerInfoMessageContainer: {
         flexDirection: 'row',
