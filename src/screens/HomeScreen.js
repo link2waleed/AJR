@@ -352,6 +352,18 @@ const renderArabicTextWithSimpleFullStop = (text) => {
     );
 };
 
+/**
+ * Plain-string version for the collapsed (truncated) preview. Nested <Text>
+ * in another font makes iOS size a truncated paragraph by the smaller font's
+ * line height, which cut the last Arabic line in half.
+ */
+const arabicPreviewText = (text) => {
+    if (!text) return '';
+    const clean = text.replace(/[\u200f]*\.[\u200f]*\s*$/, '');
+    // '◦' (small white bullet) matches the small ○ of the expanded view at full font size
+    return clean.split(/,|،/).map((p) => p.trim()).filter(Boolean).join(' ◦ ');
+};
+
 const HomeScreen = ({ navigation }) => {
     const [adhkarExpanded, setAdhkarExpanded] = useState(true);
     const [isRefreshing, setIsRefreshing] = useState(false);
@@ -1530,7 +1542,7 @@ const HomeScreen = ({ navigation }) => {
                                     {todayDua.english || ''}
                                 </Text>
                                 <Text style={[styles.duaArabic, { color: isEvening ? colors.text.black : colors.text.grey }]} numberOfLines={2}>
-                                    {renderArabicTextWithSimpleFullStop(todayDua.arabic)}
+                                    {arabicPreviewText(todayDua.arabic)}
                                 </Text>
                                 {todayDua.transliteration ? (
                                     <Text style={[styles.duaTransliteration, { color: isEvening ? colors.text.black : colors.text.grey }]} numberOfLines={1}>
@@ -2057,7 +2069,8 @@ const styles = StyleSheet.create({
         color: colors.text.grey,
         textAlign: 'right',
         marginBottom: spacing.sm,
-        lineHeight: rfs(30),
+        // No fixed lineHeight: the Uthmanic font's own line metrics are taller than
+        // the 30pt we used, so with numberOfLines the last line was cut in half.
         fontFamily: 'Uthmanic',
     },
     duaArabicExpanded: {
