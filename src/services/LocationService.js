@@ -9,6 +9,21 @@
 import * as Location from 'expo-location';
 import StorageService from './StorageService';
 
+// Offline-safe location: how long to wait for a fresh fix before using the
+// phone's last known position. Prayer times change ~1 min per 15-20 km, so a
+// recent last-known position is accurate enough.
+const FRESH_FIX_TIMEOUT_MS = 10000;
+const LAST_KNOWN_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 1 week
+const LAST_KNOWN_MAX_ACCURACY_M = 5000;
+
+const withTimeout = (promise, ms) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Timed out after ${ms}ms`)), ms);
+    promise.then(
+        (value) => { clearTimeout(timer); resolve(value); },
+        (error) => { clearTimeout(timer); reject(error); },
+    );
+});
+
 // Permission status constants
 const PERMISSION_STATUS = {
     GRANTED: 'granted',
@@ -124,12 +139,34 @@ const LocationService = {
                 return null;
             }
 
-            // Get current position with medium accuracy (faster, sufficient for prayer times)
-            const location = await Location.getCurrentPositionAsync({
-                accuracy: Location.Accuracy.Balanced,
-            });
+            // GPS works without internet, but offline/indoors a fresh fix can take
+            // long or never come: wait at most FRESH_FIX_TIMEOUT_MS, then fall back
+            // to the phone's last known position (instant, offline).
+            let coords = null;
+            try {
+                const fresh = await withTimeout(
+                    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+                    FRESH_FIX_TIMEOUT_MS
+                );
+                coords = fresh?.coords || null;
+            } catch (freshError) {
+                console.log('LocationService: Fresh fix unavailable:', freshError?.message);
+            }
 
-            const { latitude, longitude } = location.coords;
+            if (!coords) {
+                try {
+                    const lastKnown = await Location.getLastKnownPositionAsync({
+                        maxAge: LAST_KNOWN_MAX_AGE_MS,
+                        requiredAccuracy: LAST_KNOWN_MAX_ACCURACY_M,
+                    });
+                    coords = lastKnown?.coords || null;
+                } catch (lastKnownError) {
+                    console.log('LocationService: Last known position unavailable:', lastKnownError?.message);
+                }
+            }
+
+            if (!coords) return null;
+            const { latitude, longitude } = coords;
 
             // Save to storage
             await StorageService.saveLocation(latitude, longitude);
@@ -188,9 +225,10 @@ const LocationService = {
                 return null;
             }
 
-            // Force fetch new location
+            // Fetch a new location; if none can be obtained (offline, indoors),
+            // keep the last saved one instead of dropping to "no location".
             const location = await LocationService.getCurrentLocation();
-            return location;
+            return location || await StorageService.getLocation();
         } catch (error) {
             console.error('LocationService: Error refreshing location:', error);
             return null;
