@@ -10,13 +10,10 @@ import {
 } from 'react-native';
 import { GradientBackground } from '../components';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { resolveStartupRoute, shouldShowFullSplash } from '../services/startupRoute';
 import { spacing } from '../theme';
 import auth from '@react-native-firebase/auth';
-import FirebaseService from '../services/FirebaseService';
-import { isGrandfatheredUser } from '../services/subscriptionAccess';
-import RevenueCatService from '../services/RevenueCatService';
 import firebase from '@react-native-firebase/app';
-import { ensureFirebaseApp } from '../services/FirebaseInit';
 
 import { MoonCrescent, LeafFlower, LetterA, LetterJ, LetterR } from '../components/AJRLettersSVG';
 
@@ -28,38 +25,11 @@ import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 const { width } = Dimensions.get('window');
 
 // Full splash animation once per day; later opens that day only flash the logo.
-const SPLASH_FULL_DATE_KEY = '@ajr_splash_full_date';
 const FULL_SPLASH_MS = 7500;   // length of the full logo animation
 const QUICK_SPLASH_MS = 900;   // minimum time on later opens the same day
 const QUICK_FADE_MS = 300;
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const todayKey = () => {
-    const d = new Date();
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
-
-/**
- * Resolve with the signed-in user once Firebase has restored the session.
- * Reading auth().currentUser immediately at launch can still be null for a
- * signed-in user, which would wrongly send them to Welcome.
- */
-const waitForAuthRestored = (timeoutMs = 5000) => new Promise((resolve) => {
-    let done = false;
-    let unsubscribe = () => { };
-    const finish = (user) => {
-        if (done) return;
-        done = true;
-        unsubscribe();
-        resolve(user);
-    };
-    const timer = setTimeout(() => finish(auth().currentUser), timeoutMs);
-    unsubscribe = auth().onAuthStateChanged((user) => {
-        clearTimeout(timer);
-        finish(user);
-    });
-});
 
 const SplashScreen = ({ navigation }) => {
     const { checkForUpdates } = useUpdate();
@@ -84,75 +54,17 @@ const SplashScreen = ({ navigation }) => {
         let cancelled = false;
 
         // ── Decide where to go (runs while the logo animates) ──
-        const resolveRoute = async () => {
-            const updateResult = await checkForUpdates();
-            if (updateResult.state === UPDATE_STATE.HARD) {
-                return { name: 'HardUpdate', params: { config: updateResult.config } };
-            }
-            // Soft update is handled by HomeScreen via context — proceed normally
-
-            ensureFirebaseApp();
-            const currentUser = await waitForAuthRestored();
-            if (!currentUser) return { name: 'Welcome' };
-
-            const StorageService = require('../services/StorageService').default;
-
-            // Hard paywall: subscribers, Firestore pro flag and grandfathered accounts get in
-            const accessRoute = async (knownUserData) => {
-                try {
-                    await RevenueCatService.initialize();
-                    await RevenueCatService.identifyUser(currentUser.uid).catch(() => { });
-                    const hasSub = await RevenueCatService.checkProAccess();
-                    const userData = knownUserData ?? await FirebaseService.getUserRootData();
-                    const isFirebasePro = !!userData?.isProUser;
-                    // Accounts created before the paywall launched keep full access
-                    const isGrandfathered = isGrandfatheredUser(currentUser);
-                    return { name: hasSub || isFirebasePro || isGrandfathered ? 'MainApp' : 'Subscription' };
-                } catch (subErr) {
-                    console.warn('[Splash] Subscription check failed, defaulting to paywall:', subErr.message);
-                    return { name: 'Subscription' };
-                }
-            };
-
-            let completedLocally;
-            try {
-                // Local flag first for robust offline handling
-                completedLocally = await StorageService.getOnboardingCompleted(currentUser.uid);
-            } catch (err) {
-                console.error('Local storage error:', err);
-                return { name: 'Name' };
-            }
-            if (completedLocally) return accessRoute();
-
-            // Local flag missing or false, check Firebase
-            try {
-                const userData = await FirebaseService.getUserRootData();
-                if (userData['onboarding-process'] === false) {
-                    // Onboarding is verified complete - save locally for next time
-                    await StorageService.setOnboardingCompleted(currentUser.uid, true);
-                    return accessRoute(userData);
-                }
-                return { name: 'Name' }; // Onboarding is incomplete or missing
-            } catch (error) {
-                // Offline / document missing and not verified locally: don't allow MainApp
-                console.error('Error checking onboarding status:', error);
-                return { name: 'Name' };
-            }
-        };
-
-        const routePromise = resolveRoute().catch((e) => {
+        const routePromise = resolveStartupRoute({
+            checkForUpdates,
+            hardUpdateState: UPDATE_STATE.HARD,
+        }).catch((e) => {
             console.error('[Splash] Routing failed:', e);
             return { name: auth().currentUser ? 'Name' : 'Welcome' };
         });
 
         (async () => {
             // Full animation once a day; later opens the same day are quick
-            const today = todayKey();
-            let quick = false;
-            try {
-                quick = (await AsyncStorage.getItem(SPLASH_FULL_DATE_KEY)) === today;
-                if (!quick) await AsyncStorage.setItem(SPLASH_FULL_DATE_KEY, today);
-            } catch (e) { /* storage unavailable: show the full splash */ }
+            const quick = !(await shouldShowFullSplash(AsyncStorage));
             if (cancelled) return;
 
             if (quick) {
