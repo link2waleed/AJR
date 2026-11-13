@@ -9,6 +9,7 @@ import {
     Dimensions
 } from 'react-native';
 import { GradientBackground } from '../components';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { spacing } from '../theme';
 import auth from '@react-native-firebase/auth';
 import FirebaseService from '../services/FirebaseService';
@@ -25,6 +26,40 @@ import { UPDATE_STATE } from '../update-screens/UpdateService';
 import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width } = Dimensions.get('window');
+
+// Full splash animation once per day; later opens that day only flash the logo.
+const SPLASH_FULL_DATE_KEY = '@ajr_splash_full_date';
+const FULL_SPLASH_MS = 7500;   // length of the full logo animation
+const QUICK_SPLASH_MS = 900;   // minimum time on later opens the same day
+const QUICK_FADE_MS = 300;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const todayKey = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/**
+ * Resolve with the signed-in user once Firebase has restored the session.
+ * Reading auth().currentUser immediately at launch can still be null for a
+ * signed-in user, which would wrongly send them to Welcome.
+ */
+const waitForAuthRestored = (timeoutMs = 5000) => new Promise((resolve) => {
+    let done = false;
+    let unsubscribe = () => { };
+    const finish = (user) => {
+        if (done) return;
+        done = true;
+        unsubscribe();
+        resolve(user);
+    };
+    const timer = setTimeout(() => finish(auth().currentUser), timeoutMs);
+    unsubscribe = auth().onAuthStateChanged((user) => {
+        clearTimeout(timer);
+        finish(user);
+    });
+});
 
 const SplashScreen = ({ navigation }) => {
     const { checkForUpdates } = useUpdate();
@@ -46,185 +81,176 @@ const SplashScreen = ({ navigation }) => {
     const leafTranslateY = useRef(new Animated.Value(30)).current; // starts lower, rises up
 
     useEffect(() => {
-        // Calmer, sequential animation flow
-        Animated.sequence([
-            // Phase 1: Moon and AJR letters fade in together (1s)
-            Animated.parallel([
-                // Moon fades in
-                Animated.timing(moonOpacity, {
-                    toValue: 1,
-                    duration: 1200, // slower
-                    useNativeDriver: true,
-                }),
-                // AJR letters appear with very calm stagger and slow fade
-                Animated.stagger(500, [ // 0.5s between each letter starting to fade in
-                    Animated.timing(letterAOpacity, {
-                        toValue: 1,
-                        duration: 1800, // much slower fade
-                        useNativeDriver: true,
-                    }),
-                    Animated.timing(letterJOpacity, {
-                        toValue: 1,
-                        duration: 1800,
-                        useNativeDriver: true,
-                    }),
-                    Animated.timing(letterROpacity, {
-                        toValue: 1,
-                        duration: 1800,
-                        useNativeDriver: true,
-                    }),
-                ]),
-            ]),
+        let cancelled = false;
 
-            // Small pause for calm effect
-            Animated.delay(300), // reduced pause
-
-            // Phase 2: "Water your soul" text fades in
-            Animated.timing(brandTextOpacity, {
-                toValue: 1,
-                duration: 1200, // slower
-                useNativeDriver: true,
-            }),
-
-            // Small pause before flower starts growing
-            Animated.delay(300), // reduced pause
-
-            // Phase 3: Flower slowly grows upward from the moon base
-            Animated.parallel([
-                // Fade in gently as it starts growing
-                Animated.timing(leafOpacity, {
-                    toValue: 1,
-                    duration: 1000,
-                    easing: Easing.out(Easing.quad),
-                    useNativeDriver: true,
-                }),
-                // Grow height (scaleY) slowly from 0 → 1, like a stem rising
-                Animated.timing(leafScaleY, {
-                    toValue: 1,
-                    duration: 2500, // much slower organic growth
-                    easing: Easing.bezier(0.2, 0.0, 0.3, 1.0), // slow start, smooth finish
-                    useNativeDriver: true,
-                }),
-                // Width blooms in slightly after height starts (feels organic)
-                Animated.sequence([
-                    Animated.delay(500),
-                    Animated.timing(leafScaleX, {
-                        toValue: 1,
-                        duration: 2200,
-                        easing: Easing.bezier(0.25, 0.1, 0.25, 1.0),
-                        useNativeDriver: true,
-                    }),
-                ]),
-                // Rise upward as it grows
-                Animated.timing(leafTranslateY, {
-                    toValue: 0,
-                    duration: 2500,
-                    easing: Easing.bezier(0.2, 0.0, 0.3, 1.0),
-                    useNativeDriver: true,
-                }),
-            ]),
-        ]).start();
-
-        // Check auth state and navigate after animation completes
-        const timer = setTimeout(async () => {
-            // ── Check for updates first (runs concurrently with animation) ──
+        // ── Decide where to go (runs while the logo animates) ──
+        const resolveRoute = async () => {
             const updateResult = await checkForUpdates();
-
             if (updateResult.state === UPDATE_STATE.HARD) {
-                // Hard update — replace entire navigation stack with update screen
-                navigation.replace('HardUpdate', { config: updateResult.config });
-                return;
+                return { name: 'HardUpdate', params: { config: updateResult.config } };
             }
-
             // Soft update is handled by HomeScreen via context — proceed normally
+
             ensureFirebaseApp();
-            const currentUser = auth().currentUser;
-            if (currentUser) {
-                // First check local storage for robust offline handling
-                const StorageService = require('../services/StorageService').default;
-                StorageService.getOnboardingCompleted(currentUser.uid)
-                    .then(async (isCompletedLocally) => {
-                        if (isCompletedLocally) {
-                            // ── Hard paywall check ──
-                            try {
-                                await RevenueCatService.initialize();
-                                await RevenueCatService.identifyUser(currentUser.uid).catch(() => { });
-                                const hasSub = await RevenueCatService.checkProAccess();
+            const currentUser = await waitForAuthRestored();
+            if (!currentUser) return { name: 'Welcome' };
 
-                                const userData = await FirebaseService.getUserRootData();
-                                let isFirebasePro = false;
-                                if (userData?.isProUser) {
-                                    isFirebasePro = true;
-                                }
+            const StorageService = require('../services/StorageService').default;
 
-                                // Accounts created before the paywall launched keep full access
-                                const isGrandfathered = isGrandfatheredUser(currentUser);
+            // Hard paywall: subscribers, Firestore pro flag and grandfathered accounts get in
+            const accessRoute = async (knownUserData) => {
+                try {
+                    await RevenueCatService.initialize();
+                    await RevenueCatService.identifyUser(currentUser.uid).catch(() => { });
+                    const hasSub = await RevenueCatService.checkProAccess();
+                    const userData = knownUserData ?? await FirebaseService.getUserRootData();
+                    const isFirebasePro = !!userData?.isProUser;
+                    // Accounts created before the paywall launched keep full access
+                    const isGrandfathered = isGrandfatheredUser(currentUser);
+                    return { name: hasSub || isFirebasePro || isGrandfathered ? 'MainApp' : 'Subscription' };
+                } catch (subErr) {
+                    console.warn('[Splash] Subscription check failed, defaulting to paywall:', subErr.message);
+                    return { name: 'Subscription' };
+                }
+            };
 
-                                if (hasSub || isFirebasePro || isGrandfathered) {
-                                    navigation.replace('MainApp');
-                                } else {
-                                    navigation.replace('Subscription');
-                                }
-                            } catch (subErr) {
-                                console.warn('[Splash] Subscription check failed, defaulting to paywall:', subErr.message);
-                                navigation.replace('Subscription');
-                            }
-                            return;
-                        }
-
-                        // Local flag missing or false, check Firebase
-                        FirebaseService.getUserRootData()
-                            .then(async (userData) => {
-                                if (userData['onboarding-process'] === false) {
-                                    // Onboarding is verified complete - save locally for next time
-                                    await StorageService.setOnboardingCompleted(currentUser.uid, true);
-                                    // ── Hard paywall check ──
-                                    try {
-                                        await RevenueCatService.initialize();
-                                        await RevenueCatService.identifyUser(currentUser.uid).catch(() => { });
-                                        const hasSub = await RevenueCatService.checkProAccess();
-
-                                        let isFirebasePro = false;
-                                        if (userData?.isProUser) {
-                                            isFirebasePro = true;
-                                        }
-
-                                        // Accounts created before the paywall launched keep full access
-                                        const isGrandfathered = isGrandfatheredUser(currentUser);
-
-                                        if (hasSub || isFirebasePro || isGrandfathered) {
-                                            navigation.replace('MainApp');
-                                        } else {
-                                            navigation.replace('Subscription');
-                                        }
-                                    } catch (subErr) {
-                                        console.warn('[Splash] Subscription check failed, defaulting to paywall:', subErr.message);
-                                        navigation.replace('Subscription');
-                                    }
-                                } else {
-                                    // Onboarding is incomplete or missing
-                                    navigation.replace('Name');
-                                }
-                            })
-                            .catch((error) => {
-                                console.error('Error checking onboarding status:', error);
-                                // For any error (document not found, offline, etc), if we haven't
-                                // locally verified completion, do NOT allow them into MainApp.
-                                navigation.replace('Name');
-                            });
-                    })
-                    .catch((err) => {
-                        console.error('Local storage error:', err);
-                        // Fallback to Name if we can't even read local storage
-                        navigation.replace('Name');
-                    });
-            } else {
-                // User is not logged in - navigate to Welcome screen
-                navigation.replace('Welcome');
+            let completedLocally;
+            try {
+                // Local flag first for robust offline handling
+                completedLocally = await StorageService.getOnboardingCompleted(currentUser.uid);
+            } catch (err) {
+                console.error('Local storage error:', err);
+                return { name: 'Name' };
             }
-        }, 7500);
+            if (completedLocally) return accessRoute();
 
-        return () => clearTimeout(timer);
+            // Local flag missing or false, check Firebase
+            try {
+                const userData = await FirebaseService.getUserRootData();
+                if (userData['onboarding-process'] === false) {
+                    // Onboarding is verified complete - save locally for next time
+                    await StorageService.setOnboardingCompleted(currentUser.uid, true);
+                    return accessRoute(userData);
+                }
+                return { name: 'Name' }; // Onboarding is incomplete or missing
+            } catch (error) {
+                // Offline / document missing and not verified locally: don't allow MainApp
+                console.error('Error checking onboarding status:', error);
+                return { name: 'Name' };
+            }
+        };
+
+        const routePromise = resolveRoute().catch((e) => {
+            console.error('[Splash] Routing failed:', e);
+            return { name: auth().currentUser ? 'Name' : 'Welcome' };
+        });
+
+        (async () => {
+            // Full animation once a day; later opens the same day are quick
+            const today = todayKey();
+            let quick = false;
+            try {
+                quick = (await AsyncStorage.getItem(SPLASH_FULL_DATE_KEY)) === today;
+                if (!quick) await AsyncStorage.setItem(SPLASH_FULL_DATE_KEY, today);
+            } catch (e) { /* storage unavailable: show the full splash */ }
+            if (cancelled) return;
+
+            if (quick) {
+                Animated.parallel([
+                    moonOpacity, letterAOpacity, letterJOpacity, letterROpacity, brandTextOpacity,
+                    leafOpacity, leafScaleY, leafScaleX,
+                ].map((v) => Animated.timing(v, { toValue: 1, duration: QUICK_FADE_MS, useNativeDriver: true }))
+                    .concat(Animated.timing(leafTranslateY, { toValue: 0, duration: QUICK_FADE_MS, useNativeDriver: true }))
+                ).start();
+            } else {
+                Animated.sequence([
+                    // Phase 1: Moon and AJR letters fade in together (1s)
+                    Animated.parallel([
+                        // Moon fades in
+                        Animated.timing(moonOpacity, {
+                            toValue: 1,
+                            duration: 1200, // slower
+                            useNativeDriver: true,
+                        }),
+                        // AJR letters appear with very calm stagger and slow fade
+                        Animated.stagger(500, [ // 0.5s between each letter starting to fade in
+                            Animated.timing(letterAOpacity, {
+                                toValue: 1,
+                                duration: 1800, // much slower fade
+                                useNativeDriver: true,
+                            }),
+                            Animated.timing(letterJOpacity, {
+                                toValue: 1,
+                                duration: 1800,
+                                useNativeDriver: true,
+                            }),
+                            Animated.timing(letterROpacity, {
+                                toValue: 1,
+                                duration: 1800,
+                                useNativeDriver: true,
+                            }),
+                        ]),
+                    ]),
+
+                    // Small pause for calm effect
+                    Animated.delay(300), // reduced pause
+
+                    // Phase 2: "Water your soul" text fades in
+                    Animated.timing(brandTextOpacity, {
+                        toValue: 1,
+                        duration: 1200, // slower
+                        useNativeDriver: true,
+                    }),
+
+                    // Small pause before flower starts growing
+                    Animated.delay(300), // reduced pause
+
+                    // Phase 3: Flower slowly grows upward from the moon base
+                    Animated.parallel([
+                        // Fade in gently as it starts growing
+                        Animated.timing(leafOpacity, {
+                            toValue: 1,
+                            duration: 1000,
+                            easing: Easing.out(Easing.quad),
+                            useNativeDriver: true,
+                        }),
+                        // Grow height (scaleY) slowly from 0 → 1, like a stem rising
+                        Animated.timing(leafScaleY, {
+                            toValue: 1,
+                            duration: 2500, // much slower organic growth
+                            easing: Easing.bezier(0.2, 0.0, 0.3, 1.0), // slow start, smooth finish
+                            useNativeDriver: true,
+                        }),
+                        // Width blooms in slightly after height starts (feels organic)
+                        Animated.sequence([
+                            Animated.delay(500),
+                            Animated.timing(leafScaleX, {
+                                toValue: 1,
+                                duration: 2200,
+                                easing: Easing.bezier(0.25, 0.1, 0.25, 1.0),
+                                useNativeDriver: true,
+                            }),
+                        ]),
+                        // Rise upward as it grows
+                        Animated.timing(leafTranslateY, {
+                            toValue: 0,
+                            duration: 2500,
+                            easing: Easing.bezier(0.2, 0.0, 0.3, 1.0),
+                            useNativeDriver: true,
+                        }),
+                    ]),
+                ]).start();
+            }
+
+            // Leave once the minimum time has passed AND routing is decided
+            const [route] = await Promise.all([
+                routePromise,
+                sleep(quick ? QUICK_SPLASH_MS : FULL_SPLASH_MS),
+            ]);
+            if (!cancelled) navigation.replace(route.name, route.params);
+        })();
+
+        return () => { cancelled = true; };
     }, [
         navigation,
         moonOpacity,
