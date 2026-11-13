@@ -1,299 +1,386 @@
 import { useState, useRef, useEffect } from 'react';
 import { Audio } from 'expo-av';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
+
+/**
+ * Quran ayah audio player (single and sequential/continuous playback).
+ *
+ * Robust against what the OS does while the app is in the background:
+ *  - Playback state (isPlaying) follows the real player status, so if iOS /
+ *    Android pauses audio (leaving the app, a call, Siri, another app), the
+ *    UI shows "paused" and the next tap resumes instead of "pausing" silence.
+ *  - On returning to the app the audio session is re-activated and sounds
+ *    the OS discarded are detected; resuming or advancing then reloads the
+ *    ayah instead of failing silently.
+ *  - Pause → resume keeps auto-advance to the next ayah working (each sound's
+ *    status events are matched by sound identity, not by a load token that
+ *    pausing used to invalidate).
+ */
+
+const AUDIO_MODE = {
+    playsInSilentModeIOS: true,
+    staysActiveInBackground: true,
+    shouldDuckAndroid: true,
+};
 
 export const useAudioPlayer = () => {
-    const [sound, setSound] = useState(null);
-    const soundRef = useRef(null); // Ref to hold the current sound object
-    const [currentlyPlaying, setCurrentlyPlaying] = useState(null);
-    const [isPlaying, setIsPlaying] = useState(false);
+    const [, setSound] = useState(null);
+    const [currentlyPlaying, setCurrentlyPlayingState] = useState(null);
+    const [isPlaying, setIsPlayingState] = useState(false);
     const [isLoading, setIsLoading] = useState(false);
     const [loadingAyah, setLoadingAyah] = useState(null);
-    const [isSequentialMode, setIsSequentialMode] = useState(false);
+    const [isSequentialMode, setIsSequentialModeState] = useState(false);
+
+    // Refs mirror state so async callbacks never read stale values
+    const soundRef = useRef(null);
+    const currentUrlRef = useRef(null);
+    const currentlyPlayingRef = useRef(null);
+    const isPlayingRef = useRef(false);
     const isSequentialModeRef = useRef(false);
     const playlistRef = useRef([]);
     const currentIndexRef = useRef(0);
     const isLoadingRef = useRef(false);
-    const playbackTokenRef = useRef(0);
+    const loadTokenRef = useRef(0); // bumped to cancel an in-flight load
     const nextSoundRef = useRef(null);
     const nextAudioUrlRef = useRef(null);
+    const mountedRef = useRef(true);
 
-    useEffect(() => {
-        // Initialize audio mode once when hook is mounted
-        Audio.setAudioModeAsync({
-            playsInSilentModeIOS: true,
-            staysActiveInBackground: true,
-            shouldDuckAndroid: true,
-        }).catch(err => console.log('Failed to set audio mode:', err));
-    }, []);
+    const setPlaying = (value) => {
+        isPlayingRef.current = value;
+        if (mountedRef.current) setIsPlayingState(value);
+    };
+    const setCurrentlyPlaying = (value) => {
+        currentlyPlayingRef.current = value;
+        if (mountedRef.current) setCurrentlyPlayingState(value);
+    };
+    const setSequentialMode = (value) => {
+        isSequentialModeRef.current = value;
+        if (mountedRef.current) setIsSequentialModeState(value);
+    };
+    const setLoading = (value, ayah = null) => {
+        isLoadingRef.current = value;
+        if (mountedRef.current) {
+            setIsLoading(value);
+            setLoadingAyah(value ? ayah : null);
+        }
+    };
+
+    const ensureAudioMode = () => Audio.setAudioModeAsync(AUDIO_MODE).catch((err) => console.log('Failed to set audio mode:', err));
+
+    const discardPreload = () => {
+        const preloaded = nextSoundRef.current;
+        nextSoundRef.current = null;
+        nextAudioUrlRef.current = null;
+        if (preloaded) preloaded.unloadAsync().catch(() => { });
+    };
+
+    const detachCurrent = ({ unload = true } = {}) => {
+        const current = soundRef.current;
+        soundRef.current = null;
+        if (mountedRef.current) setSound(null);
+        if (current) {
+            current.setOnPlaybackStatusUpdate(null);
+            if (unload) current.unloadAsync().catch(() => { });
+            else current.pauseAsync().catch(() => { });
+        }
+        return current;
+    };
 
     const triggerPreload = (indexToPreload) => {
-        if (!isSequentialModeRef.current || !playlistRef.current || indexToPreload >= playlistRef.current.length) return;
-        const nextUrl = playlistRef.current[indexToPreload].audio;
-        if (nextAudioUrlRef.current === nextUrl) return; // Already preloaded or preloading
+        if (!isSequentialModeRef.current || indexToPreload >= playlistRef.current.length) return;
+        const nextUrl = playlistRef.current[indexToPreload]?.audio;
+        if (!nextUrl || nextAudioUrlRef.current === nextUrl) return; // already preloaded / preloading
 
-        // Clear existing preload if mismatched
-        if (nextSoundRef.current) {
-            nextSoundRef.current.unloadAsync().catch(() => { });
-            nextSoundRef.current = null;
-        }
-
+        discardPreload();
         nextAudioUrlRef.current = nextUrl;
-        console.log('Preloading next ayah audio...');
         Audio.Sound.createAsync({ uri: nextUrl }, { shouldPlay: false })
-            .then(result => {
-                if (nextAudioUrlRef.current === nextUrl) {
+            .then((result) => {
+                if (nextAudioUrlRef.current === nextUrl && !nextSoundRef.current) {
                     nextSoundRef.current = result.sound;
                 } else {
                     result.sound.unloadAsync().catch(() => { });
                 }
             })
-            .catch(e => console.log('Preload error:', e));
+            .catch((e) => {
+                console.log('Preload error:', e);
+                if (nextAudioUrlRef.current === nextUrl) nextAudioUrlRef.current = null;
+            });
     };
 
-    const setupPlaybackListener = (targetSound, token) => {
+    const resetPlaylist = () => {
+        setSequentialMode(false);
+        playlistRef.current = [];
+        currentIndexRef.current = 0;
+        discardPreload();
+    };
+
+    const attachListener = (targetSound) => {
         targetSound.setOnPlaybackStatusUpdate((status) => {
-            if (token !== playbackTokenRef.current) return;
+            // Only the active sound drives the player
+            if (soundRef.current !== targetSound) return;
 
-            if (status.didJustFinish) {
-                if (isSequentialModeRef.current && playlistRef.current.length > 0) {
-                    const currentIndex = currentIndexRef.current;
-                    const nextIndex = currentIndex + 1;
-
-                    if (nextIndex < playlistRef.current.length) {
-                        currentIndexRef.current = nextIndex;
-                        const nextUrl = playlistRef.current[nextIndex].audio;
-                        const nextAyahNum = playlistRef.current[nextIndex].numberInSurah;
-
-                        if (nextSoundRef.current && nextAudioUrlRef.current === nextUrl) {
-                            console.log('Using preloaded sound for gapless transition');
-                            const preloadedSound = nextSoundRef.current;
-                            nextSoundRef.current = null;
-                            nextAudioUrlRef.current = null;
-
-                            // Stop old sound immediately to prevent overlap
-                            let oldSound = null;
-                            if (soundRef.current) {
-                                oldSound = soundRef.current;
-                                oldSound.setOnPlaybackStatusUpdate(null);
-                            }
-
-                            // Start preloaded sound INSTANTLY - keeps iOS audio session active!
-                            preloadedSound.playAsync();
-
-                            soundRef.current = preloadedSound;
-                            setSound(preloadedSound);
-                            setCurrentlyPlaying(nextAyahNum);
-
-                            setupPlaybackListener(preloadedSound, token);
-
-                            // Safely unload old sound
-                            if (oldSound) {
-                                oldSound.unloadAsync().catch(() => { });
-                            }
-
-                            // Trigger next preload
-                            triggerPreload(nextIndex + 1);
-                        } else {
-                            // Preload wasn't ready, fallback
-                            playAudio(nextUrl, nextAyahNum, { forceLoad: true });
-                        }
-                    } else {
-                        // Playlist finished
-                        setIsPlaying(false);
-                        setCurrentlyPlaying(null);
-                        setIsSequentialMode(false);
-                        isSequentialModeRef.current = false;
-                        playlistRef.current = [];
-                        currentIndexRef.current = 0;
-                    }
-                } else {
-                    setIsPlaying(false);
-                    setCurrentlyPlaying(null);
+            if (!status.isLoaded) {
+                if (status.error) {
+                    console.log('Audio playback error:', status.error);
+                    setPlaying(false);
                 }
+                return;
+            }
+            if (status.didJustFinish) {
+                advanceAfterFinish();
+                return;
+            }
+            // Follow the real player state (OS interruptions, background, etc.)
+            if (status.isPlaying) {
+                if (!isPlayingRef.current) setPlaying(true);
+            } else if (!status.isBuffering && isPlayingRef.current) {
+                setPlaying(false);
             }
         });
     };
 
-    const playAudio = async (audioUrl, ayahNumber, options = {}) => {
+    /** Load `url` fresh and start playing it as ayah `ayahNumber`. */
+    const loadAndPlay = async (url, ayahNumber) => {
+        if (!url) {
+            Alert.alert('Error', 'Audio not available for this Ayah.');
+            return;
+        }
+        const token = ++loadTokenRef.current;
+        setLoading(true, ayahNumber);
+        const previous = detachCurrent({ unload: false });
+
         try {
-            const { forceLoad = false } = options;
+            await ensureAudioMode();
+            const { sound: newSound } = await Audio.Sound.createAsync({ uri: url }, { shouldPlay: false });
 
-            if (isLoadingRef.current) {
-                console.log('Audio already loading, ignoring click');
+            if (token !== loadTokenRef.current) {
+                // Cancelled (stop/pause/another ayah) while loading
+                newSound.unloadAsync().catch(() => { });
+                if (previous) previous.unloadAsync().catch(() => { });
                 return;
             }
+            if (previous) previous.unloadAsync().catch(() => { });
 
-            if (!forceLoad) {
-                if (currentlyPlaying === ayahNumber && isPlaying) {
-                    if (soundRef.current) await soundRef.current.pauseAsync();
-                    setIsPlaying(false);
-                    return;
-                }
-                if (currentlyPlaying === ayahNumber && !isPlaying && soundRef.current) {
-                    await soundRef.current.playAsync();
-                    setIsPlaying(true);
-                    return;
-                }
-            }
-
-            const playbackToken = ++playbackTokenRef.current;
-            isLoadingRef.current = true;
-            setIsLoading(true);
-            setLoadingAyah(ayahNumber);
-
-            if (!audioUrl) {
-                Alert.alert("Error", "Audio not available for this Ayah.");
-                isLoadingRef.current = false;
-                setIsLoading(false);
-                setLoadingAyah(null);
-                return;
-            }
-
-            let previousSound = null;
-            if (soundRef.current) {
-                previousSound = soundRef.current;
-                previousSound.setOnPlaybackStatusUpdate(null);
-                previousSound.pauseAsync().catch(() => { });
-                soundRef.current = null;
-                setSound(null);
-            }
-
-            const soundResult = await Audio.Sound.createAsync(
-                { uri: audioUrl },
-                { shouldPlay: false }
-            );
-
-            if (playbackToken !== playbackTokenRef.current) {
-                // Playback was cancelled or another track was selected during load
-                soundResult.sound.unloadAsync().catch(() => {});
-                return;
-            }
-
-            if (previousSound) {
-                previousSound.unloadAsync().catch(err => console.log('Error unloading previous sound:', err));
-            }
-
-            const { sound: newSound } = soundResult;
             soundRef.current = newSound;
-            setSound(newSound);
+            currentUrlRef.current = url;
+            if (mountedRef.current) setSound(newSound);
             setCurrentlyPlaying(ayahNumber);
-            setLoadingAyah(null);
-            
-            // Start playback only after confirming no cancellations
+            attachListener(newSound);
+
             await newSound.playAsync();
-            
-            setIsPlaying(true);
-            isLoadingRef.current = false;
-            setIsLoading(false);
+            if (token !== loadTokenRef.current) return;
+            setPlaying(true);
+            setLoading(false);
 
-            setupPlaybackListener(newSound, playbackToken);
-
-            // Trigger preload for the next Ayah if sequential
-            if (isSequentialModeRef.current) {
-                triggerPreload(currentIndexRef.current + 1);
-            }
-
+            if (isSequentialModeRef.current) triggerPreload(currentIndexRef.current + 1);
         } catch (error) {
             console.error('Error playing audio:', error);
-            isLoadingRef.current = false;
-            setIsLoading(false);
-            setLoadingAyah(null);
-            setIsPlaying(false);
-            Alert.alert("Error", "Failed to play audio. Please try again.");
+            if (previous) previous.unloadAsync().catch(() => { });
+            if (token === loadTokenRef.current) {
+                setLoading(false);
+                setPlaying(false);
+                Alert.alert('Error', 'Failed to play audio. Please check your connection and try again.');
+            }
         }
+    };
+
+    /** Move to the next ayah when the current one finishes. */
+    const advanceAfterFinish = async () => {
+        if (!isSequentialModeRef.current || playlistRef.current.length === 0) {
+            setPlaying(false);
+            setCurrentlyPlaying(null);
+            return;
+        }
+        const nextIndex = currentIndexRef.current + 1;
+        if (nextIndex >= playlistRef.current.length) {
+            // Playlist finished
+            detachCurrent();
+            setPlaying(false);
+            setCurrentlyPlaying(null);
+            resetPlaylist();
+            return;
+        }
+
+        currentIndexRef.current = nextIndex;
+        const next = playlistRef.current[nextIndex];
+
+        if (nextSoundRef.current && nextAudioUrlRef.current === next.audio) {
+            // Gapless hand-off to the preloaded sound
+            const preloaded = nextSoundRef.current;
+            nextSoundRef.current = null;
+            nextAudioUrlRef.current = null;
+            const old = soundRef.current;
+            if (old) old.setOnPlaybackStatusUpdate(null);
+
+            soundRef.current = preloaded;
+            currentUrlRef.current = next.audio;
+            if (mountedRef.current) setSound(preloaded);
+            setCurrentlyPlaying(next.numberInSurah);
+            attachListener(preloaded);
+            try {
+                await preloaded.playAsync();
+                setPlaying(true);
+                if (old) old.unloadAsync().catch(() => { });
+                triggerPreload(nextIndex + 1);
+                return;
+            } catch (e) {
+                // Preloaded sound no longer usable (e.g. discarded in background): reload it
+                console.log('Preloaded ayah failed, reloading:', e?.message);
+                if (old) old.unloadAsync().catch(() => { });
+            }
+        }
+        await loadAndPlay(next.audio, next.numberInSurah);
+    };
+
+    /** Resume the current ayah, reloading it if the OS discarded the player. */
+    const resumeCurrent = async (targetUrl, targetAyah) => {
+        const sound = soundRef.current;
+        // The caller knows which ayah should play (playlist item / tapped ayah);
+        // the refs may still describe an earlier ayah if a load was cancelled.
+        const url = targetUrl || currentUrlRef.current;
+        const ayah = targetAyah ?? currentlyPlayingRef.current;
+        if (sound && currentUrlRef.current && url && currentUrlRef.current !== url) {
+            await loadAndPlay(url, ayah);
+            return;
+        }
+        if (sound) {
+            const status = await sound.getStatusAsync().catch(() => null);
+            if (status?.isLoaded) {
+                try {
+                    await ensureAudioMode();
+                    await sound.playAsync();
+                    setPlaying(true);
+                    return;
+                } catch (e) {
+                    console.log('Resume failed, reloading ayah:', e?.message);
+                }
+            }
+        }
+        await loadAndPlay(url, ayah);
+    };
+
+    // Re-activate audio and re-check players when the app comes back
+    useEffect(() => {
+        mountedRef.current = true;
+        ensureAudioMode();
+
+        const subscription = AppState.addEventListener('change', async (state) => {
+            if (state !== 'active') return;
+            await ensureAudioMode();
+
+            const sound = soundRef.current;
+            if (sound) {
+                const status = await sound.getStatusAsync().catch(() => null);
+                if (!status?.isLoaded) {
+                    // Player was discarded: keep the ayah selected so a tap reloads it
+                    soundRef.current = null;
+                    sound.setOnPlaybackStatusUpdate(null);
+                    setPlaying(false);
+                } else if (status.isPlaying !== isPlayingRef.current) {
+                    setPlaying(status.isPlaying);
+                }
+            }
+            const preloaded = nextSoundRef.current;
+            if (preloaded) {
+                const status = await preloaded.getStatusAsync().catch(() => null);
+                if (!status?.isLoaded) {
+                    discardPreload();
+                    triggerPreload(currentIndexRef.current + 1);
+                }
+            }
+        });
+
+        return () => {
+            mountedRef.current = false;
+            subscription?.remove?.();
+        };
+    }, []);
+
+    /**
+     * Play an ayah. Tapping the ayah that is already selected toggles
+     * pause / resume.
+     */
+    const playAudio = async (audioUrl, ayahNumber, options = {}) => {
+        const { forceLoad = false } = options;
+        if (isLoadingRef.current && !forceLoad) {
+            console.log('Audio already loading, ignoring tap');
+            return;
+        }
+        if (!forceLoad && currentlyPlayingRef.current === ayahNumber) {
+            if (isPlayingRef.current && soundRef.current) {
+                setPlaying(false);
+                await soundRef.current.pauseAsync().catch(() => { });
+                return;
+            }
+            await resumeCurrent(audioUrl, ayahNumber);
+            return;
+        }
+        await loadAndPlay(audioUrl, ayahNumber);
     };
 
     const playSequential = async (ayahs, startIndex = 0) => {
         if (!ayahs || ayahs.length === 0) return;
-
+        discardPreload();
         playlistRef.current = ayahs;
         currentIndexRef.current = startIndex;
-        setIsSequentialMode(true);
-        isSequentialModeRef.current = true;
-
-        const firstAyah = ayahs[startIndex];
-        await playAudio(firstAyah.audio, firstAyah.numberInSurah, { forceLoad: true });
+        setSequentialMode(true);
+        const first = ayahs[startIndex];
+        await loadAndPlay(first.audio, first.numberInSurah);
     };
 
     const pauseSequential = async () => {
-        playbackTokenRef.current += 1; // Abort any pending loads
-        if (soundRef.current && isPlaying) {
-            setIsPlaying(false); // optimistic update
-            await soundRef.current.pauseAsync();
+        if (isLoadingRef.current) {
+            // Cancel a load in progress; resume will load it again
+            loadTokenRef.current += 1;
+            setLoading(false);
         }
-        setIsPlaying(false);
-        setIsLoading(false);
-        isLoadingRef.current = false;
-        setLoadingAyah(null);
+        setPlaying(false);
+        if (soundRef.current) {
+            await soundRef.current.pauseAsync().catch(() => { });
+        }
     };
 
     const resumeSequential = async () => {
-        if (soundRef.current && !isPlaying && isSequentialModeRef.current) {
-            await soundRef.current.playAsync();
-            setIsPlaying(true);
-        }
+        if (!isSequentialModeRef.current) return;
+        const item = playlistRef.current[currentIndexRef.current];
+        await resumeCurrent(item?.audio, item?.numberInSurah);
     };
 
     const stopSequential = async () => {
-        playbackTokenRef.current += 1;
-        setIsSequentialMode(false);
-        isSequentialModeRef.current = false;
-        playlistRef.current = [];
-        currentIndexRef.current = 0;
-        
-        setIsPlaying(false); // optimistic
-        setIsLoading(false);
-        isLoadingRef.current = false;
-        setLoadingAyah(null);
+        loadTokenRef.current += 1;
+        setLoading(false);
+        setPlaying(false);
         setCurrentlyPlaying(null);
-
-        if (soundRef.current) {
-            try {
-                // Unload instead of stop for complete reset
-                const currentSound = soundRef.current; // access ref properly
-
-                // Clear ref immediately to prevent race conditions
-                soundRef.current = null;
-                setSound(null);
-
-                currentSound.setOnPlaybackStatusUpdate(null);
-
-                // Then unload the captured sound instance
-                await currentSound.unloadAsync();
-            } catch (error) {
-                console.log('Error unloading sound:', error);
-            }
+        currentUrlRef.current = null;
+        resetPlaylist();
+        const current = soundRef.current;
+        soundRef.current = null;
+        if (mountedRef.current) setSound(null);
+        if (current) {
+            current.setOnPlaybackStatusUpdate(null);
+            await current.unloadAsync().catch((error) => console.log('Error unloading sound:', error));
         }
     };
 
+    /** Release all players (screen unmount). */
     const cleanup = async () => {
-        playbackTokenRef.current += 1;
-        const soundsToUnload = [];
-
+        loadTokenRef.current += 1;
+        isLoadingRef.current = false;
+        isSequentialModeRef.current = false;
+        playlistRef.current = [];
+        const toUnload = [];
         if (soundRef.current) {
-            const currentSound = soundRef.current;
+            const current = soundRef.current;
             soundRef.current = null;
-            currentSound.setOnPlaybackStatusUpdate(null);
-            soundsToUnload.push(currentSound.unloadAsync().catch(() => { }));
+            current.setOnPlaybackStatusUpdate(null);
+            toUnload.push(current.unloadAsync().catch(() => { }));
         }
-
         if (nextSoundRef.current) {
-            const preloadedSound = nextSoundRef.current;
+            toUnload.push(nextSoundRef.current.unloadAsync().catch(() => { }));
             nextSoundRef.current = null;
-            preloadedSound.setOnPlaybackStatusUpdate(null);
-            soundsToUnload.push(preloadedSound.unloadAsync().catch(() => { }));
         }
-
-        if (silentSoundRef.current) {
-            const silentSound = silentSoundRef.current;
-            silentSoundRef.current = null;
-            soundsToUnload.push(silentSound.unloadAsync().catch(() => { }));
-        }
-
-        if (soundsToUnload.length > 0) {
-            await Promise.all(soundsToUnload);
-        }
+        nextAudioUrlRef.current = null;
+        await Promise.all(toUnload);
     };
 
     return {
@@ -307,6 +394,6 @@ export const useAudioPlayer = () => {
         isLoading,
         loadingAyah,
         isSequentialMode,
-        cleanup
+        cleanup,
     };
 };
