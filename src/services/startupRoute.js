@@ -67,6 +67,45 @@ const defaultDeps = () => ({
 });
 
 /**
+ * Full access or paywall for a signed-in, onboarded user: { name }.
+ * Used at startup and right after sign-in / sign-up, so every entry point
+ * applies the same rules in the same order.
+ *
+ * Order matters for offline safety: grandfathered access needs no network,
+ * the RevenueCat entitlement is cached on the device, and Firestore is only
+ * consulted when neither grants access.
+ */
+export const resolveAccessRoute = async ({
+    user,
+    knownUserData,
+    RevenueCat = require('./RevenueCatService').default,
+    Firebase = require('./FirebaseService').default,
+    isGrandfatheredUser = defaultIsGrandfathered,
+    log = console,
+}) => {
+    // 1. Accounts created before the paywall launched keep full access
+    if (isGrandfatheredUser(user)) return { name: 'MainApp' };
+
+    // 2. Paid subscription (RevenueCat caches the entitlement on device)
+    try {
+        await RevenueCat.initialize();
+        await RevenueCat.identifyUser(user.uid).catch(() => { });
+        if (await RevenueCat.checkProAccess()) return { name: 'MainApp' };
+    } catch (e) {
+        log.warn?.('[Access] RevenueCat check failed:', e?.message);
+    }
+
+    // 3. Pro flag on the user document
+    try {
+        const userData = knownUserData ?? await Firebase.getUserRootData();
+        if (userData?.isProUser) return { name: 'MainApp' };
+    } catch (e) {
+        log.warn?.('[Access] User document unavailable:', e?.message);
+    }
+    return { name: 'Subscription' };
+};
+
+/**
  * Decide the first screen: { name, params? }.
  *
  * Order matters for offline safety: grandfathered access needs no network,
@@ -93,28 +132,8 @@ export const resolveStartupRoute = async ({ checkForUpdates, hardUpdateState = '
     const user = await waitForAuthRestored(auth, deps.authTimeoutMs);
     if (!user) return { name: 'Welcome' };
 
-    const accessRoute = async (knownUserData) => {
-        // 1. Accounts created before the paywall launched keep full access
-        if (isGrandfatheredUser(user)) return { name: 'MainApp' };
-
-        // 2. Paid subscription (RevenueCat caches the entitlement on device)
-        try {
-            await RevenueCat.initialize();
-            await RevenueCat.identifyUser(user.uid).catch(() => { });
-            if (await RevenueCat.checkProAccess()) return { name: 'MainApp' };
-        } catch (e) {
-            log.warn?.('[Startup] RevenueCat check failed:', e?.message);
-        }
-
-        // 3. Pro flag on the user document
-        try {
-            const userData = knownUserData ?? await Firebase.getUserRootData();
-            if (userData?.isProUser) return { name: 'MainApp' };
-        } catch (e) {
-            log.warn?.('[Startup] User document unavailable:', e?.message);
-        }
-        return { name: 'Subscription' };
-    };
+    const accessRoute = (knownUserData) =>
+        resolveAccessRoute({ user, knownUserData, RevenueCat, Firebase, isGrandfatheredUser, log });
 
     let completedLocally;
     try {

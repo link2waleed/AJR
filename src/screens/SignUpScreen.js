@@ -26,7 +26,7 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import { SocialButton } from '../components';
 import FirebaseService from '../services/FirebaseService';
-import { isGrandfatheredUser } from '../services/subscriptionAccess';
+import { resolveAccessRoute } from '../services/startupRoute';
 import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
@@ -58,29 +58,14 @@ const SignUpScreen = ({ navigation }) => {
     }, []);
 
     const checkSubscriptionAndNavigate = async (uid, userData, userCredential) => {
-        try {
-            const RevenueCatService = require('../services/RevenueCatService').default;
-            await RevenueCatService.initialize();
-            await RevenueCatService.identifyUser(uid).catch(() => {});
-            const hasSub = await RevenueCatService.checkProAccess();
-            
-            let isFirebasePro = false;
-            if (userData?.isProUser) {
-                isFirebasePro = true;
-            }
-            
-            // Accounts created before the paywall launched keep full access
-            const isGrandfathered = isGrandfatheredUser(userCredential?.user || auth().currentUser);
-            
-            if (hasSub || isFirebasePro || isGrandfathered) {
-                navigation.reset({ index: 0, routes: [{ name: 'MainApp' }] });
-            } else {
-                navigation.reset({ index: 0, routes: [{ name: 'Subscription' }] });
-            }
-        } catch (subErr) {
-            console.warn('[Auth] Subscription check failed, defaulting to paywall:', subErr.message);
-            navigation.reset({ index: 0, routes: [{ name: 'Subscription' }] });
-        }
+        // Same rules and order as app startup (grandfathered → subscription → Firestore)
+        const user = userCredential?.user || auth().currentUser || { uid };
+        const route = await resolveAccessRoute({ user, knownUserData: userData || undefined })
+            .catch((e) => {
+                console.warn('[Auth] Access check failed, defaulting to paywall:', e?.message);
+                return { name: 'Subscription' };
+            });
+        navigation.reset({ index: 0, routes: [{ name: route.name }] });
     };
 
     const navigateAfterAuth = async (userCredential = null) => {
