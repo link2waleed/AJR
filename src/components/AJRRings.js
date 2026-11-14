@@ -7,6 +7,11 @@ import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 const { width: screenWidth } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
 
+// Centre text design sizes (scaled down together with a smaller ring)
+const CENTER_WIDTH = isSmallDevice ? 65 : 85;
+const PERCENT_FONT = isSmallDevice ? 16 : 18;
+const LABEL_FONT = isSmallDevice ? 9 : 10;
+
 /**
  * AJR Rings Component - Reusable circular progress visualization
  * Shows 3 concentric rings with separators and center percentage
@@ -24,16 +29,20 @@ const AJRRings = ({
     layer2Progress,
     layer3Progress,
     journalingProgress,
-    variant = 'default' // 'default' (Home) or 'detailed' (Daily Growth)
+    variant = 'default', // 'default' (Home) or 'detailed' (Daily Growth)
+    size: sizeOverride, // optional smaller size; rings and centre text scale with it
 }) => {
     const baseSize = isSmallDevice ? 130 : 150;
     // Reduce size for detailed variant as well
-    const size = variant === 'detailed' ? (isSmallDevice ? 170 : 200) : baseSize;
+    const designSize = variant === 'detailed' ? (isSmallDevice ? 170 : 200) : baseSize;
+    const size = sizeOverride ? Math.min(sizeOverride, designSize) : designSize;
+    // Everything scales together so the centre hole keeps room for "0% Complete"
+    const scale = size / designSize;
     const center = size / 2;
 
     // Ring configuration matching exact design
-    const strokeWidth = isSmallDevice ? 7 : 9;
-    const separatorWidth = isSmallDevice ? 7 : 9;
+    const strokeWidth = (isSmallDevice ? 7 : 9) * scale;
+    const separatorWidth = (isSmallDevice ? 7 : 9) * scale;
 
     // Helper to determine progress value (0-100)
     const getProgress = (explicit, completed) => {
@@ -159,9 +168,19 @@ const AJRRings = ({
 
 
             {/* Center text */}
-            <View style={styles.ringsCenterText}>
-                <Text style={styles.ringsPercentage}>{progress}%</Text>
-                <Text style={styles.ringsLabel}>Complete</Text>
+            <View style={[styles.ringsCenterText, scale !== 1 && { width: CENTER_WIDTH * scale }]}>
+                <Text
+                    style={[styles.ringsPercentage, scale !== 1 && { fontSize: PERCENT_FONT * scale }]}
+                    numberOfLines={1}
+                >
+                    {progress}%
+                </Text>
+                <Text
+                    style={[styles.ringsLabel, scale !== 1 && { fontSize: LABEL_FONT * scale }]}
+                    numberOfLines={1}
+                >
+                    Complete
+                </Text>
             </View>
         </View>
     );
@@ -177,17 +196,17 @@ const styles = StyleSheet.create({
         position: 'absolute',
         alignItems: 'center',
         justifyContent: 'center',
-        width: isSmallDevice ? 65 : 85,
+        width: CENTER_WIDTH,
     },
     ringsPercentage: {
-        fontSize: isSmallDevice ? 16 : 18,
+        fontSize: PERCENT_FONT,
         fontWeight: 'bold',
         color: colors.text.black,
         textAlign: 'center',
         numberOfLines: 1,
     },
     ringsLabel: {
-        fontSize: isSmallDevice ? 9 : 10,
+        fontSize: LABEL_FONT,
         color: colors.text.black,
         textAlign: 'center',
         numberOfLines: 1,

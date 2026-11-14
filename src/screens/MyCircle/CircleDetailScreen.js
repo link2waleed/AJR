@@ -126,21 +126,34 @@ const MemberRow = ({ name, role, isCreator, onRemove }) => (
     </View>
 );
 
-// Legend Item Component - Just a key for the rings
-// Labels never break mid-word: with larger system text the legend moves
-// below the rings (see stackLegend) instead of squeezing the words.
-const LegendItem = ({ color, label, stacked }) => (
-    <View style={[styles.legendItem, stacked && styles.legendItemStacked]}>
+// Legend Item Component - Just a key for the rings.
+// Labels never break mid-word: they stay on one line (shrinking slightly in
+// the worst case); the rings get smaller to make room (see ringSize).
+const LEGEND_LABELS = ['Prayers', 'Quran', 'Dhikr', 'Journal'];
+const LegendItem = ({ color, label }) => (
+    <View style={styles.legendItem}>
         <View style={[styles.legendDot, { backgroundColor: color }]} />
         <Text style={styles.legendText} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>{label}</Text>
     </View>
 );
 
 const CircleDetailScreen = ({ navigation, route }) => {
-    // Respect the phone's text size: above default, the ring legend moves
-    // below the rings so labels have room instead of breaking mid-word.
-    const { fontScale } = useWindowDimensions();
-    const stackLegend = fontScale > 1.1;
+    // Respect the phone's text size: keep the legend beside the rings and
+    // shrink the rings just enough for the enlarged labels to fit.
+    const { fontScale, width: windowWidth } = useWindowDimensions();
+    const [progressRowWidth, setProgressRowWidth] = useState(0);
+    const ringSize = useMemo(() => {
+        const designSize = windowWidth < 375 ? 170 : 200;
+        const minSize = Math.round(designSize * 0.75);
+        if (!progressRowWidth) return designSize;
+        // Widest label at the current text size (system text grows at most 1.3x)
+        const effectiveScale = Math.min(fontScale, 1.3);
+        const longestLabel = Math.max(...LEGEND_LABELS.map((l) => l.length));
+        const labelWidth = longestLabel * rfs(12) * effectiveScale * 0.6;
+        const legendWidth = wpx(12) + spacing.sm + labelWidth + spacing.xs * 2;
+        const available = progressRowWidth - spacing.md - legendWidth;
+        return Math.round(Math.max(minSize, Math.min(designSize, available)));
+    }, [progressRowWidth, fontScale, windowWidth]);
     const circleId = route?.params?.circleId;
 
     // State
@@ -730,8 +743,12 @@ const CircleDetailScreen = ({ navigation, route }) => {
                     <View style={styles.progressCard}>
                         <Text style={styles.progressSectionTitle}>Today's Group Progress</Text>
                         <View style={styles.progressDivider} />
-                        <View style={[styles.progressContent, stackLegend && styles.progressContentStacked]}>
+                        <View
+                            style={styles.progressContent}
+                            onLayout={(e) => setProgressRowWidth(e.nativeEvent.layout.width)}
+                        >
                             <AJRRings
+                                size={ringSize}
                                 variant="detailed"
                                 progress={circleRingAverages.overall}
                                 layer1Completed={circleRingAverages.prayers >= 100}
@@ -746,26 +763,22 @@ const CircleDetailScreen = ({ navigation, route }) => {
                                 layer3Visible={true}
                                 journalingVisible={true}
                             />
-                            <View style={[styles.legendContainer, stackLegend && styles.legendContainerStacked]}>
+                            <View style={styles.legendContainer}>
                                 <LegendItem
                                     color={colors.rings.layer1}
                                     label="Prayers"
-                                    stacked={stackLegend}
                                 />
                                 <LegendItem
                                     color={colors.rings.layer2}
                                     label="Quran"
-                                    stacked={stackLegend}
                                 />
                                 <LegendItem
                                     color={colors.rings.layer3}
                                     label="Dhikr"
-                                    stacked={stackLegend}
                                 />
                                 <LegendItem
                                     color={colors.rings.innerCircle}
                                     label="Journal"
-                                    stacked={stackLegend}
                                 />
                             </View>
                         </View>
@@ -1139,25 +1152,11 @@ const styles = StyleSheet.create({
         paddingVertical: spacing.xs,
         gap: spacing.md,
     },
-    // Larger system text: rings on top, legend centred underneath
-    progressContentStacked: {
-        flexDirection: 'column',
-        justifyContent: 'center',
-    },
     legendContainer: {
         flex: 1,
         justifyContent: 'center',
         alignItems: 'flex-start',
         padding: spacing.xs,
-    },
-    legendContainerStacked: {
-        flex: 0,
-        width: '100%',
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        justifyContent: 'center',
-        alignItems: 'center',
-        columnGap: spacing.md,
     },
     legendItem: {
         flexDirection: 'row',
@@ -1166,10 +1165,6 @@ const styles = StyleSheet.create({
         marginBottom: spacing.xs,
         flexWrap: 'nowrap',
         width: '100%',
-    },
-    legendItemStacked: {
-        width: 'auto',
-        marginBottom: 0,
     },
     legendDot: {
         width: wpx(12),
