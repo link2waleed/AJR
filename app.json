@@ -2,7 +2,7 @@
   "expo": {
     "name": "AJR",
     "slug": "AJR",
-    "version": "1.0.5",
+    "version": "1.0.6",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -12,7 +12,7 @@
     },
     "ios": {
       "supportsTablet": false,
-      "buildNumber": "27",
+      "buildNumber": "28",
       "bundleIdentifier": "com.my.AJR",
       "appleTeamId": "PC29FS8HQP",
       "googleServicesFile": "./GoogleService-Info.plist",
