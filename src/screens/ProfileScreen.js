@@ -264,6 +264,8 @@ const ProfileScreen = ({ navigation }) => {
                             // Stop this phone receiving the account's circle pushes
                             const NotificationService = require('../services/NotificationService').default;
                             await NotificationService.unregisterPushToken();
+                            // ...and its prayer notifications (they belong to this account's settings)
+                            await NotificationService.clearPrayerNotificationsForSignOut();
                             await auth().signOut();
                             navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] });
                         } catch (error) {
@@ -315,6 +317,8 @@ const ProfileScreen = ({ navigation }) => {
         deletingRef.current = true;
         try {
             await FirebaseService.deleteAccountAndCleanup();
+            const NotificationService = require('../services/NotificationService').default;
+            await NotificationService.clearPrayerNotificationsForSignOut().catch(() => { });
             // Auth account deleted — close modal and navigate to Welcome screen
             setShowDeleteModal(false);
             navigation.reset({ index: 0, routes: [{ name: 'Welcome' }] });

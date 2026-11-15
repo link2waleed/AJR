@@ -172,7 +172,9 @@ const NotificationsScreen = ({ navigation, route }) => {
 
     const saveToDb = useCallback(async (updatedSettings) => {
         try {
-            await FirebaseService.savePrayerSettings({
+            // Start the account save (applied to Firestore's local copy at once) but
+            // don't wait for the server: offline it only completes once back online.
+            const accountSave = FirebaseService.savePrayerSettings({
                 fajr: { enabled: updatedSettings.fajr.enabled, soundMode: updatedSettings.fajr.soundMode, reminderEnabled: updatedSettings.fajr.reminderEnabled },
                 dhuhr: { enabled: updatedSettings.duhur.enabled, soundMode: updatedSettings.duhur.soundMode, reminderEnabled: updatedSettings.duhur.reminderEnabled },
                 asr: { enabled: updatedSettings.asr.enabled, soundMode: updatedSettings.asr.soundMode, reminderEnabled: updatedSettings.asr.reminderEnabled },
@@ -180,42 +182,23 @@ const NotificationsScreen = ({ navigation, route }) => {
                 isha: { enabled: updatedSettings.isha.enabled, soundMode: updatedSettings.isha.soundMode, reminderEnabled: updatedSettings.isha.reminderEnabled },
                 soundMode: updatedSettings.fajr.soundMode, // backward compat global key
             });
+            accountSave.catch(() => { }); // reported below; avoid an early unhandled-rejection warning
 
-            // Try cached timings first
-            let fullData = await StorageService.getFullTimings();
-
-            // If cache is stale/empty, fetch fresh from API
-            if (!fullData) {
-                console.log('[NotificationsScreen] No cached timings — fetching fresh from API...');
-                const location = await StorageService.getLocation();
-                if (location?.latitude && location?.longitude) {
-                    const PrayerTimeService = require('../services/PrayerTimeService').default;
-                    const prayerData = await PrayerTimeService.getCompletePrayerData(
-                        location.latitude, location.longitude
-                    );
-                    if (prayerData?.timings && prayerData?.timezone) {
-                        fullData = { timings: prayerData.timings, timezone: prayerData.timezone };
-                        console.log('[NotificationsScreen] Fresh timings fetched successfully');
-                    }
-                }
-            }
-
-            if (fullData) {
-                const { timings, timezone } = fullData;
-                await NotificationService.schedulePrayerNotifications(
-                    {
-                        fajr: updatedSettings.fajr,
-                        dhuhr: updatedSettings.duhur,  // NotificationService expects 'dhuhr' key
-                        asr: updatedSettings.asr,
-                        maghrib: updatedSettings.maghrib,
-                        isha: updatedSettings.isha,
-                    },
-                    timings,
-                    timezone
-                );
-            } else {
-                console.warn('[NotificationsScreen] Could not get prayer timings — notifications not scheduled. They will be scheduled on next app open.');
-            }
+            // Times are calculated on the device from the saved location;
+            // cached timings are only a fallback when no location is saved.
+            const fullData = await StorageService.getFullTimings();
+            await NotificationService.schedulePrayerNotifications(
+                {
+                    fajr: updatedSettings.fajr,
+                    dhuhr: updatedSettings.duhur,  // NotificationService expects 'dhuhr' key
+                    asr: updatedSettings.asr,
+                    maghrib: updatedSettings.maghrib,
+                    isha: updatedSettings.isha,
+                },
+                fullData?.timings,
+                fullData?.timezone
+            );
+            await accountSave;
         } catch (err) {
             console.error('NotificationsScreen: failed to save prayer settings', err);
         }

@@ -53,7 +53,7 @@ globalThis.require = (name) => {
     if (name === './FirebaseService') return { default: FirebaseStub };
     if (name === './NotificationService') return NotificationServiceModule;
     if (name === './StorageService') return StorageServiceModule;
-    if (name === './PrayerTimeService') return PrayerTimeServiceModule;
+    if (name === './PrayerTimeService' || name === './src/services/PrayerTimeService') return PrayerTimeServiceModule;
     if (name === './prayer/time') return TimeModule;
     throw new Error(`require(${name}) not available in test`);
 };
@@ -361,6 +361,238 @@ console.log('\n3. Home-screen widgets\n');
         }
         console.log(`  · ${cityName.padEnd(9)} ${note}: widget replayed at ${steps} moments`);
     }
+}
+
+// ─────────────────────────────────────────────────────────────
+// 4. Notifications are never lost (app start, return to the app, offline)
+// ─────────────────────────────────────────────────────────────
+console.log('\n4. Prayer notifications stay booked through everyday use\n');
+{
+    const queued = () => Notifications.scheduled.filter((n) => n.content.data?.type === 'prayer');
+    const upcoming = (ms = 864e5) => queued().filter((n) => {
+        const t = new RealDate(n.trigger.date).getTime();
+        return t > FAKE_NOW && t <= FAKE_NOW + ms;
+    });
+    const duplicates = () => {
+        const keys = queued().map((n) => `${n.content.title}@${new RealDate(n.trigger.date).getTime()}`);
+        return keys.length - new Set(keys).size;
+    };
+    const realGetInfo = FirebaseStub.getOnboardingInfo;
+    const offline = () => { FirebaseStub.getOnboardingInfo = async () => { throw new Error('unavailable'); }; };
+    const online = () => { FirebaseStub.getOnboardingInfo = realGetInfo; };
+    const signedIn = () => { auth.currentUser = { uid: 'user-a' }; };
+
+    // The app's real start-up routine (App.js → bootstrapNotifications), run as
+    // the phone does on launch and on every return to the app.
+    const { waitForAuthRestored } = await import(`${SRC}services/startupRoute.js`);
+    let authRestore = null; // { user, delayMs }: Firebase still restoring the sign-in
+    const authFacade = {
+        get currentUser() { return auth.currentUser; },
+        onAuthStateChanged(cb) {
+            if (authRestore) {
+                const { user, delayMs } = authRestore;
+                const timer = setTimeout(() => { auth.currentUser = user; authRestore = null; cb(user); }, delayMs);
+                return () => clearTimeout(timer);
+            }
+            cb(auth.currentUser);
+            return () => { };
+        },
+    };
+    const appOpen = await (async () => {
+        const { readFileSync } = await import('node:fs');
+        const app = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
+        const body = app.slice(app.indexOf('async function bootstrapNotifications'), app.indexOf('export default function App'));
+        const factory = new Function('NotificationService', 'FirebaseService', 'StorageService', 'require', 'auth', 'waitForAuthRestored',
+            `${body}\nreturn bootstrapNotifications;`);
+        return factory(NS, FirebaseStub, SS, globalThis.require, () => authFacade, waitForAuthRestored);
+    })();
+    /** Open the app while Firebase is still restoring the sign-in. */
+    const openBeforeSignIn = async () => {
+        auth.currentUser = null;
+        authRestore = { user: { uid: 'user-a' }, delayMs: 30 };
+        await appOpen();
+        await new Promise((r) => setTimeout(r, 40));
+        signedIn();
+    };
+
+    const city = CITIES.London;
+    process.env.TZ = city.tz;
+    globalThis.__platform = 'ios';
+    const setupLondon = async () => {
+        resetDevice();
+        online(); signedIn();
+        FAKE_NOW = RealDate.parse('2026-11-14T21:30:00Z'); // evening before the client's report
+        account.onboarding = null;
+        setPrayerSettings('athan');
+        await SS.saveLocation(city.lat, city.lng);
+        await NS.resyncPrayerNotifications(); // e.g. Home screen sync
+    };
+    const named = [];
+    const scenario = async (title, fn) => {
+        await setupLondon();
+        const before = upcoming().length;
+        const result = await fn();
+        const after = upcoming().length;
+        const pass = before === 10 && after === 10 && duplicates() === 0 && (result?.extra ?? true);
+        ok(pass, `${title}: next 24 h had ${before} → ${after} notifications (expected 10), ${duplicates()} duplicates`);
+        named.push(`${pass ? '✓' : '✗'} ${title}`);
+    };
+
+    await scenario('London, app reopened while offline', async () => { offline(); await appOpen(); online(); });
+    await scenario('London, app opened before sign-in is restored', openBeforeSignIn);
+    await scenario('London, account read without prayer settings', async () => {
+        const saved = account.onboarding.prayer; account.onboarding.prayer = undefined;
+        await appOpen(); account.onboarding.prayer = saved;
+    });
+    await scenario('London, app start + Home screen + settings change at the same moment', async () => {
+        await Promise.all([appOpen(), NS.resyncPrayerNotifications(), PTS.applySettingsChange(), NS.resyncPrayerNotifications()]);
+    });
+    await scenario('London, prayer times cannot be calculated (no location)', async () => {
+        await store.delete('@ajr_user_location');
+        await appOpen();
+    });
+    await scenario('London, Asr changed to Hanafi offline', async () => {
+        offline();
+        await SS.saveSchoolPreference(1);
+        await PTS.applySettingsChange();
+        online();
+        const asr = upcoming().find((n) => n.content.title.includes('Asr Prayer'));
+        const truth = (await PTS.getPrayerTimesForDate(city.lat, city.lng, new Date(FAKE_NOW + 864e5 / 2))).instants.Asr;
+        return { extra: !!asr && Math.abs(new RealDate(asr.trigger.date) - truth) < 1000 };
+    });
+    {
+        // Turning a prayer off on the Notifications screen takes effect even offline
+        await setupLondon();
+        offline();
+        const p = { enabled: true, soundMode: 'athan', reminderEnabled: true };
+        await NS.schedulePrayerNotifications({ fajr: { ...p, enabled: false }, dhuhr: p, asr: p, maghrib: p, isha: p });
+        await appOpen(); // later app open, still offline: uses the saved choices
+        online();
+        const fajr = upcoming().filter((n) => n.content.title.includes('Fajr'));
+        const pass = fajr.length === 0 && upcoming().length === 8;
+        ok(pass, `Fajr turned off offline: ${fajr.length} Fajr notifications left, ${upcoming().length} in next 24 h (expected 0 and 8)`);
+        named.push(`${pass ? '✓' : '✗'} London, a prayer turned off while offline stays off`);
+    }
+    {
+        // Sign-out stops the account's notifications; another account never inherits them
+        await setupLondon();
+        await NS.clearPrayerNotificationsForSignOut?.(); // (missing before the fix)
+        auth.currentUser = null;
+        offline();
+        await appOpen();
+        const afterSignOut = queued().length;
+        await appOpen();
+        auth.currentUser = { uid: 'user-b' };
+        await appOpen();
+        online(); signedIn();
+        const pass = afterSignOut === 0 && queued().length === 0;
+        ok(pass, `sign-out: ${afterSignOut} prayer notifications left after sign-out, ${queued().length} after another account opened the app offline (expected 0, 0)`);
+        named.push(`${pass ? '✓' : '✗'} Sign-out removes prayer notifications; another account never gets them`);
+    }
+    for (const line of named) console.log(`  ${line}`);
+
+    // ── A week of real use around the world ──────────────────────────────
+    // Every 10 minutes: each prayer start and each "20 minutes left" reminder
+    // in the next 24 h must be booked at its exact time. The app is opened
+    // 1–4 times a day at random moments, in random conditions.
+    const WORLD = [
+        ['London', 51.5074, -0.1278, 'Europe/London'],
+        ['Birmingham', 52.4862, -1.8904, 'Europe/London'],
+        ['Paris', 48.8566, 2.3522, 'Europe/Paris'],
+        ['Oslo', 59.9139, 10.7522, 'Europe/Oslo'],
+        ['Istanbul', 41.0082, 28.9784, 'Europe/Istanbul'],
+        ['Cairo', 30.0444, 31.2357, 'Africa/Cairo'],
+        ['Casablanca', 33.5731, -7.5898, 'Africa/Casablanca'],
+        ['Johannesburg', -26.2041, 28.0473, 'Africa/Johannesburg'],
+        ['Makkah', 21.3891, 39.8579, 'Asia/Riyadh'],
+        ['Dubai', 25.2048, 55.2708, 'Asia/Dubai'],
+        ['Tehran', 35.6892, 51.389, 'Asia/Tehran'],
+        ['Karachi', 24.8607, 67.0011, 'Asia/Karachi'],
+        ['Delhi', 28.6139, 77.209, 'Asia/Kolkata'],
+        ['Dhaka', 23.8103, 90.4125, 'Asia/Dhaka'],
+        ['Kuala Lumpur', 3.139, 101.6869, 'Asia/Kuala_Lumpur'],
+        ['Jakarta', -6.2088, 106.8456, 'Asia/Jakarta'],
+        ['Sydney', -33.8688, 151.2093, 'Australia/Sydney'],
+        ['Auckland', -36.8485, 174.7633, 'Pacific/Auckland'],
+        ['New York', 40.7128, -74.006, 'America/New_York'],
+        ['Toronto', 43.6532, -79.3832, 'America/Toronto'],
+        ['Los Angeles', 34.0522, -118.2437, 'America/Los_Angeles'],
+        ['São Paulo', -23.5505, -46.6333, 'America/Sao_Paulo'],
+    ];
+    // Windows: the client's report date, and weeks containing clock changes
+    // (US 14 Mar, Europe 28 Mar, Sydney/Auckland 4 Apr 2027)
+    const WINDOWS = ['2026-11-13T00:00:00Z', '2027-03-10T00:00:00Z', '2027-03-25T00:00:00Z', '2027-04-01T00:00:00Z'];
+    const ENDS = { Fajr: 'Sunrise', Dhuhr: 'Asr', Asr: 'Maghrib', Maghrib: 'Isha' };
+    let seed = 20261115;
+    const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
+
+    let stepsChecked = 0;
+    let eventsChecked = 0;
+    let opens = 0;
+    let worldFailures = 0;
+    for (const [name, lat, lng, tz] of WORLD) {
+        for (const windowStart of WINDOWS) {
+            process.env.TZ = tz;
+            globalThis.__platform = rand() < 0.5 ? 'ios' : 'android';
+            resetDevice();
+            online(); signedIn();
+            FAKE_NOW = RealDate.parse(windowStart);
+            account.onboarding = null;
+            setPrayerSettings('athan');
+            await SS.saveLocation(lat, lng);
+
+            // Expected notification instants for the whole window (+ margin)
+            const expected = [];
+            for (let k = -1; k < 10; k++) {
+                const d = new Date(FAKE_NOW); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + k);
+                const day = await PTS.getPrayerTimesForDate(lat, lng, d);
+                for (const p of PRAYERS) {
+                    const start = day.instants[p].getTime();
+                    expected.push({ t: start, title: `${p} Prayer` });
+                    const end = ENDS[p] ? day.instants[ENDS[p]].getTime() : day.nextFajrAt && new RealDate(day.nextFajrAt).getTime();
+                    if (end && end - 20 * 60e3 > start) expected.push({ t: end - 20 * 60e3, title: `${p} Reminder` });
+                }
+            }
+
+            await appOpen(); // first open (onboarding)
+            const endAt = FAKE_NOW + 7 * 864e5;
+            let nextOpenAt = FAKE_NOW + (2 + rand() * 20) * 3600e3;
+            let firstMissing = null;
+            for (; FAKE_NOW < endAt; FAKE_NOW += 10 * 60e3) {
+                // Delivered notifications leave the queue
+                for (let i = Notifications.scheduled.length - 1; i >= 0; i--) {
+                    if (new RealDate(Notifications.scheduled[i].trigger.date).getTime() <= FAKE_NOW) Notifications.scheduled.splice(i, 1);
+                }
+                if (FAKE_NOW >= nextOpenAt) {
+                    opens++;
+                    const r = rand();
+                    if (r < 0.25) { offline(); await appOpen(); online(); }                     // no internet
+                    else if (r < 0.45) await openBeforeSignIn();                                // cold launch
+                    else if (r < 0.65) await Promise.all([appOpen(), NS.resyncPrayerNotifications()]); // + Home screen sync
+                    else await appOpen();
+                    nextOpenAt = FAKE_NOW + (4 + rand() * 20) * 3600e3; // 1–4 opens a day, sometimes a gap
+                }
+                stepsChecked++;
+                const booked = new Set(queued().map((n) => `${n.content.title.replace(/^\S+ /, '')}@${new RealDate(n.trigger.date).getTime()}`));
+                for (const e of expected) {
+                    if (e.t <= FAKE_NOW || e.t > FAKE_NOW + 864e5) continue;
+                    eventsChecked++;
+                    if (!booked.has(`${e.title}@${e.t}`) && !firstMissing) {
+                        firstMissing = `${e.title} at ${new RealDate(e.t).toISOString()} not booked (checked at ${new RealDate(FAKE_NOW).toISOString()})`;
+                    }
+                }
+                // iOS keeps at most 64 pending: ≤ 62 prayer + 2 repeating ring reminders
+                if (queued().length > 62 || Notifications.scheduled.length > 64 || duplicates() > 0) {
+                    if (!firstMissing) firstMissing = `${queued().length} queued, ${duplicates()} duplicates at ${new RealDate(FAKE_NOW).toISOString()}`;
+                }
+            }
+            if (firstMissing) worldFailures++;
+            ok(!firstMissing, `${name} (${windowStart.slice(0, 10)}): ${firstMissing}`);
+        }
+    }
+    online(); signedIn();
+    console.log(`  · ${WORLD.length} cities × ${WINDOWS.length} weeks, ${opens} app opens (offline, before sign-in, simultaneous): ` +
+        `${eventsChecked} upcoming notifications checked at ${stepsChecked} moments${worldFailures ? `, ${worldFailures} weeks with a missing notification` : ', none missing or late'}`);
 }
 
 console.log(failures ? `\n${failures} of ${checks} check(s) FAILED\n` : `\nAll ${checks} notification, sync & widget checks passed\n`);

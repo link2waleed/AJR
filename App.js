@@ -17,84 +17,24 @@ import {
 import './src/services/FirebaseInit'; // Firebase init first
 import AppNavigator from './src/navigation/AppNavigator';
 import { ThemeProvider, SubscriptionProvider, UpdateProvider } from './src/context';
+import auth from '@react-native-firebase/auth';
 import NotificationService from './src/services/NotificationService';
-import FirebaseService from './src/services/FirebaseService';
-import StorageService from './src/services/StorageService';
+import { waitForAuthRestored } from './src/services/startupRoute';
 
-// ── Bootstrap notifications on every app start ────────────────────────────────
+// ── Prayer notifications on every app start and return to the app ────────────
+// Rebooks the next 6 days from the saved choices (account, or the copy on the
+// phone when offline). The current notifications are only replaced once the
+// new set has been calculated, so a failed refresh never leaves none.
 async function bootstrapNotifications() {
   try {
-    console.log('[APP] Starting notification bootstrap...');
-    await NotificationService.setupChannels();
-    // Clear any stale queued prayer notifications from older app logic/text.
-    await NotificationService.cancelAllPrayerNotifications();
-
-    // Load prayer settings from DB (only if authenticated)
-    const currentUser = require('@react-native-firebase/auth').default().currentUser;
-    if (!currentUser) {
-      console.log('[APP] No authenticated user, skipping notification bootstrap');
-      return;
-    }
-    
-    const info = await FirebaseService.getOnboardingInfo();
-    // Keep Asr school / calculation method / adjustments in sync with the account
-    // (restores them after a reinstall or on a new phone).
-    const PrayerTimeServiceForSync = require('./src/services/PrayerTimeService').default;
-    await PrayerTimeServiceForSync.syncSettingsFromAccount(info);
-    const prayer = info?.prayer;
-    if (!prayer) {
-      console.log('[APP] No prayer settings found in database, skipping bootstrap');
-      return;
-    }
-    console.log('[APP] Prayer settings loaded:', JSON.stringify(prayer, null, 2));
-
-    // Load cached timings with timezone
-    let fullData = await StorageService.getFullTimings();
-
-    // If cache is stale/empty, fetch fresh from API
-    if (!fullData) {
-      console.log('[APP] No cached timings — fetching fresh from API...');
-      const location = await StorageService.getLocation();
-      if (location?.latitude && location?.longitude) {
-        const PrayerTimeService = require('./src/services/PrayerTimeService').default;
-        const prayerData = await PrayerTimeService.getCompletePrayerData(
-          location.latitude, location.longitude
-        );
-        if (prayerData?.timings && prayerData?.timezone) {
-          fullData = { timings: prayerData.timings, timezone: prayerData.timezone };
-          console.log('[APP] Fresh timings fetched successfully');
-        }
-      }
-    }
-
-    if (!fullData) {
-      console.warn('[APP] Could not get prayer timings — notifications will be scheduled later');
-      return;
-    }
-    console.log('[APP] Timings loaded:', { timings: fullData.timings, timezone: fullData.timezone });
-
-    const { timings, timezone } = fullData;
-    const parsePrayer = (val) => {
-      if (val && typeof val === 'object') return val;
-      return { enabled: val ?? false, athanEnabled: true, reminderEnabled: true, soundMode: 'athan' };
-    };
-
-    await NotificationService.schedulePrayerNotifications(
-      {
-        fajr: parsePrayer(prayer.fajr),
-        dhuhr: parsePrayer(prayer.dhuhr),
-        asr: parsePrayer(prayer.asr),
-        maghrib: parsePrayer(prayer.maghrib),
-        isha: parsePrayer(prayer.isha),
-        soundMode: prayer.soundMode || 'athan',
-      },
-      timings,
-      timezone
-    );
-    console.log('[APP] Notification bootstrap completed successfully');
+    console.log('[APP] Refreshing prayer notifications...');
+    // At launch Firebase may not have restored the sign-in yet; wait briefly so
+    // the account's latest choices are used (the saved copy covers the rest).
+    await waitForAuthRestored(auth(), 5000);
+    await NotificationService.resyncPrayerNotifications();
   } catch (err) {
     // Non-blocking — notifications are best-effort
-    console.warn('[APP] bootstrapNotifications failed:', err.message, err);
+    console.warn('[APP] Prayer notification refresh failed:', err?.message, err);
   }
 }
 

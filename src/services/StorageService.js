@@ -16,6 +16,7 @@ const STORAGE_KEYS = {
     HIGH_LAT_RULE: '@ajr_high_latitude_rule',  // 'auto' | 'middleofthenight' | 'seventhofthenight' | 'twilightangle'
     PRAYER_GEO: '@ajr_prayer_geo',             // reverse-geocode cache used to pick the method
     PRAYER_SETTINGS_STAMP: '@ajr_prayer_settings_stamp', // { updatedAt, uid } of the last local change/sync
+    PRAYER_NOTIF_SETTINGS: '@ajr_prayer_notification_settings', // { uid, settings } last known per-prayer notification choices
 };
 
 // Helper to create location hash for cache invalidation
@@ -492,6 +493,38 @@ const StorageService = {
             return true;
         } catch (error) {
             console.error('StorageService: Error saving prayer settings stamp:', error);
+            return false;
+        }
+    },
+
+    /**
+     * Last known prayer notification choices (which prayers, sound, reminders),
+     * so notifications can be rescheduled offline or before sign-in is restored.
+     */
+    getPrayerNotificationSettings: async () => {
+        try {
+            const raw = await AsyncStorage.getItem(STORAGE_KEYS.PRAYER_NOTIF_SETTINGS);
+            return raw ? JSON.parse(raw) : null;
+        } catch (error) {
+            return null;
+        }
+    },
+
+    savePrayerNotificationSettings: async (settings, uid = null) => {
+        try {
+            await AsyncStorage.setItem(STORAGE_KEYS.PRAYER_NOTIF_SETTINGS, JSON.stringify({ uid, settings, savedAt: Date.now() }));
+            return true;
+        } catch (error) {
+            console.error('StorageService: Error saving prayer notification settings:', error);
+            return false;
+        }
+    },
+
+    clearPrayerNotificationSettings: async () => {
+        try {
+            await AsyncStorage.removeItem(STORAGE_KEYS.PRAYER_NOTIF_SETTINGS);
+            return true;
+        } catch (error) {
             return false;
         }
     },

@@ -88,6 +88,40 @@ const PRAYER_LABELS = {
 // Ordered list used for "next prayer" 20-min reminder lookups
 const PRAYER_ORDER = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
+/** Signed-in user's id, or null (also null for a moment at launch, before sign-in is restored). */
+const currentUid = () => {
+    try {
+        return require('@react-native-firebase/auth').default().currentUser?.uid ?? null;
+    } catch (e) {
+        return null;
+    }
+};
+
+/** Account `prayer` object (onboarding-info) → per-prayer notification settings. */
+const normalizePrayerSettings = (prayer) => {
+    if (!prayer) return null;
+    const { fajr, dhuhr, asr, maghrib, isha, soundMode } = prayer;
+    const globalSoundMode = soundMode || 'athan';
+    const parsePrayer = (val) => {
+        if (val && typeof val === 'object') {
+            return {
+                enabled: val.enabled ?? false,
+                soundMode: val.soundMode || globalSoundMode,
+                reminderEnabled: val.reminderEnabled ?? false,
+            };
+        }
+        return { enabled: val ?? false, soundMode: globalSoundMode, reminderEnabled: false };
+    };
+    return {
+        fajr: parsePrayer(fajr),
+        dhuhr: parsePrayer(dhuhr),
+        asr: parsePrayer(asr),
+        maghrib: parsePrayer(maghrib),
+        isha: parsePrayer(isha),
+        soundMode: globalSoundMode,
+    };
+};
+
 // ─── Foreground handler — show notifications even when app is open ─────────────
 Notifications.setNotificationHandler({
     handleNotification: async () => {
@@ -103,6 +137,8 @@ Notifications.setNotificationHandler({
 // ─── NotificationService ──────────────────────────────────────────────────────
 const NotificationService = {
     _ringReminderLock: Promise.resolve(),
+    _prayerQueue: Promise.resolve(),
+    _queuedResync: null,
 
     /**
      * Register for push notifications and save the token to Firestore.
@@ -373,27 +409,113 @@ const NotificationService = {
     },
 
     /**
-     * Main entry point — schedule all enabled prayer notifications.
-     *
-     * Each day's exact prayer instants are calculated on the device for the
-     * saved location (no network), so notifications are correct on DST days,
-     * when Isha falls after midnight, and when offline.
+     * Book the given prayer notification choices (Notifications screen).
+     * Queued behind any booking already running, and saved on the phone so
+     * later refreshes work offline.
      *
      * @param {Object} prayerSettings  Per-prayer settings object
      * @param {Object} [prayerTimings] { Fajr: "05:19", ... } — fallback only, used when no location is saved
      * @param {string} [timezone]      IANA timezone of prayerTimings
+     * @returns {Promise<boolean>} true if notifications were booked
      */
-    async schedulePrayerNotifications(prayerSettings, prayerTimings, timezone = 'UTC') {
-        console.log('[NOTIFICATION] Starting schedulePrayerNotifications (6-day)...');
+    schedulePrayerNotifications(prayerSettings, prayerTimings, timezone = 'UTC') {
+        return this._enqueuePrayerJob(async () => {
+            await StorageService.savePrayerNotificationSettings(prayerSettings, currentUid());
+            return this._bookPrayerNotifications(prayerSettings, prayerTimings, timezone);
+        });
+    },
+
+    /**
+     * Re-book prayer notifications from the user's saved choices. Call it any
+     * time prayer times may have changed: app start, return to the app,
+     * method / school / adjustments / location change.
+     *
+     * - Calls are queued (never two bookings at once); calls made while one
+     *   is waiting share it.
+     * - Choices come from the account when it can be read, otherwise from the
+     *   copy saved on the phone (offline, or sign-in not restored yet).
+     * - The current notifications are only replaced once the new set has been
+     *   calculated; if nothing can be calculated they are left untouched.
+     *
+     * @returns {Promise<boolean>} true if notifications were (re)booked
+     */
+    resyncPrayerNotifications() {
+        if (this._queuedResync) return this._queuedResync;
+        const job = this._enqueuePrayerJob(async () => {
+            if (this._queuedResync === job) this._queuedResync = null; // started: later calls queue a fresh run
+            const prayerSettings = await this._loadPrayerNotificationSettings();
+            if (!prayerSettings) {
+                console.log('[NOTIFICATION] No prayer notification settings known yet — keeping current schedule');
+                return false;
+            }
+            const cached = await StorageService.getFullTimings().catch(() => null);
+            return this._bookPrayerNotifications(prayerSettings, cached?.timings, cached?.timezone);
+        });
+        this._queuedResync = job;
+        return job;
+    },
+
+    /** Sign-out / account deletion: stop this phone's prayer notifications. */
+    clearPrayerNotificationsForSignOut() {
+        return this._enqueuePrayerJob(async () => {
+            await this.cancelAllPrayerNotifications();
+            await StorageService.clearPrayerNotificationSettings();
+            return true;
+        });
+    },
+
+    /** Run prayer-notification bookings one at a time, in call order. */
+    _enqueuePrayerJob(job) {
+        // A refresh requested after this job must run after it (not merge into an earlier one)
+        this._queuedResync = null;
+        const run = this._prayerQueue.then(job);
+        this._prayerQueue = run.catch((err) => {
+            console.error('[NOTIFICATION] Prayer notification job failed:', err);
+        });
+        return run;
+    },
+
+    /** The user's prayer notification choices: account first, then the copy on the phone. */
+    async _loadPrayerNotificationSettings() {
+        const uid = currentUid();
+        if (uid) {
+            try {
+                const info = await FirebaseService.getOnboardingInfo();
+                // Restore/push Asr school, method & adjustments with the account first
+                await PrayerTimeService.syncSettingsFromAccount(info);
+                const fromAccount = normalizePrayerSettings(info?.prayer);
+                if (fromAccount) {
+                    await StorageService.savePrayerNotificationSettings(fromAccount, uid);
+                    return fromAccount;
+                }
+            } catch (err) {
+                console.warn('[NOTIFICATION] Account unavailable, using saved notification settings:', err?.message);
+            }
+        }
+        const saved = await StorageService.getPrayerNotificationSettings();
+        // Never use another account's choices (account switch on the same phone)
+        if (saved?.settings && (!uid || !saved.uid || saved.uid === uid)) return saved.settings;
+        return null;
+    },
+
+    /**
+     * Calculate today + the next 5 days, then swap the queued prayer
+     * notifications for the new set. Each day's exact prayer instants are
+     * calculated on the device for the saved location (no network), so
+     * notifications are correct on DST days, when Isha falls after midnight,
+     * and when offline. At most 62 (yesterday's last 2 + 6 days × 10), plus the
+     * 2 repeating ring reminders, = iOS's limit of 64 pending notifications.
+     */
+    async _bookPrayerNotifications(prayerSettings, prayerTimings, timezone = 'UTC') {
+        console.log('[NOTIFICATION] Booking prayer notifications (6 days)...');
 
         const granted = await this.requestPermissions();
         if (!granted) {
             console.warn('[NOTIFICATION] ERROR: permission denied — cannot schedule');
-            return;
+            return false;
         }
 
         await this.setupChannels();
-        await this.cancelAllPrayerNotifications();
 
         const location = await StorageService.getLocation();
         const hasLocation = Number.isFinite(location?.latitude) && Number.isFinite(location?.longitude);
@@ -406,13 +528,16 @@ const NotificationService = {
             }
         }
 
-        let totalScheduled = 0;
         // Fallback without a saved location: anchor the given HH:MM to today once,
         // then move by whole days in absolute time (DST-safe, ≈1 min/day drift).
         const fallbackToday = prayerTimings ? buildDayInstants(prayerTimings, timezone || 'UTC', new Date()) : null;
 
-        // Today + next 5 days (iOS allows 64 pending local notifications)
-        for (let dayOffset = 0; dayOffset < 6; dayOffset++) {
+        // 1. Calculate everything first
+        const requests = [];
+        let daysCalculated = 0;
+        // Yesterday is included for what it still has ahead: its Isha when that
+        // falls after midnight, and the Isha reminder just before today's Fajr.
+        for (let dayOffset = -1; dayOffset < 6; dayOffset++) {
             const date = new Date();
             date.setHours(12, 0, 0, 0);
             date.setDate(date.getDate() + dayOffset);
@@ -437,59 +562,37 @@ const NotificationService = {
             }
             if (!instants) continue;
 
-            totalScheduled += await this._scheduleSingleDay(prayerSettings, instants, nextFajrAt);
+            if (dayOffset >= 0) daysCalculated++;
+            requests.push(...this._buildDayRequests(prayerSettings, instants, nextFajrAt));
+        }
+
+        if (daysCalculated === 0) {
+            // No location and no timings: keep whatever is queued rather than leave nothing
+            console.warn('[NOTIFICATION] Prayer times unavailable — keeping current schedule');
+            return false;
+        }
+
+        // 2. Swap the old set for the new one
+        await this.cancelAllPrayerNotifications();
+        let booked = 0;
+        for (const request of requests) {
+            if (await this.scheduleAt(request)) booked++;
         }
 
         const total = await this.getScheduledCount();
-        console.log(`[NOTIFICATION] SUCCESS: ${totalScheduled} scheduled across 6 days, ${total} total in queue`);
+        console.log(`[NOTIFICATION] SUCCESS: ${booked} of ${requests.length} booked across ${daysCalculated} days, ${total} total in queue`);
+        return true;
     },
 
     /**
-     * Reload the user's prayer notification settings and reschedule.
-     * Call after anything that changes prayer times (method, school,
-     * adjustments, location).
-     */
-    async resyncPrayerNotifications() {
-        try {
-            const info = await FirebaseService.getOnboardingInfo();
-            // Restore/push Asr school, method & adjustments with the account first
-            await PrayerTimeService.syncSettingsFromAccount(info);
-            if (!info?.prayer) return false;
-            const { fajr, dhuhr, asr, maghrib, isha, soundMode } = info.prayer;
-            const globalSoundMode = soundMode || 'athan';
-            const parsePrayer = (val) => {
-                if (val && typeof val === 'object') {
-                    return {
-                        enabled: val.enabled ?? false,
-                        soundMode: val.soundMode || globalSoundMode,
-                        reminderEnabled: val.reminderEnabled ?? false,
-                    };
-                }
-                return { enabled: val ?? false, soundMode: globalSoundMode, reminderEnabled: false };
-            };
-            await this.schedulePrayerNotifications({
-                fajr: parsePrayer(fajr),
-                dhuhr: parsePrayer(dhuhr),
-                asr: parsePrayer(asr),
-                maghrib: parsePrayer(maghrib),
-                isha: parsePrayer(isha),
-                soundMode: globalSoundMode,
-            });
-            return true;
-        } catch (err) {
-            console.warn('[NOTIFICATION] resyncPrayerNotifications failed:', err?.message);
-            return false;
-        }
-    },
-
-    /**
-     * Schedule one day's notifications from exact instants.
+     * One day's notifications from exact instants (not yet booked).
      * @param {Object} prayerSettings
      * @param {Object} instants    { Fajr: Date, Sunrise: Date, Dhuhr: Date, ... }
      * @param {Date}   [nextFajrAt] tomorrow's Fajr (for the Isha reminder)
+     * @returns {Array<{title, body, date, soundMode, data}>}
      */
-    async _scheduleSingleDay(prayerSettings, instants, nextFajrAt) {
-        let scheduledCount = 0;
+    _buildDayRequests(prayerSettings, instants, nextFajrAt) {
+        const requests = [];
         const now = new Date();
 
         const prayerMap = [
@@ -514,14 +617,13 @@ const NotificationService = {
             // 1️⃣  At-prayer-time notification (the ONLY notification that may play the athan;
             //     Sunrise is not a prayer and is never scheduled with a sound of its own)
             if (prayerDate && prayerDate > now) {
-                const id = await this.scheduleAt({
+                requests.push({
                     title: `🕌 ${label} Prayer`,
                     body: `It's time for ${label} prayer`,
                     date: prayerDate,
                     soundMode,
                     data: { prayer: local, notifType: 'start' },
                 });
-                if (id) scheduledCount++;
             }
 
             // 2️⃣  Reminder 20 minutes before this prayer's time ends
@@ -535,20 +637,18 @@ const NotificationService = {
                     if (reminderDate > now && (!prayerDate || reminderDate > prayerDate)) {
                         // Reminders never play the athan: system sound, or silent/vibrate if chosen
                         const reminderSoundMode = (soundMode === 'silent' || soundMode === 'vibration') ? soundMode : 'alerts';
-
-                        const remId = await this.scheduleAt({
+                        requests.push({
                             title: `⏰ ${label} Reminder`,
                             body: `20 minutes left in ${label} prayer time`,
                             date: reminderDate,
                             soundMode: reminderSoundMode,
                             data: { prayer: local, notifType: 'reminder' },
                         });
-                        if (remId) scheduledCount++;
                     }
                 }
             }
         }
-        return scheduledCount;
+        return requests;
     },
 
     /**
