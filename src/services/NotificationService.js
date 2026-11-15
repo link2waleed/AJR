@@ -455,6 +455,71 @@ const NotificationService = {
         return job;
     },
 
+    /**
+     * Is something in the phone's settings stopping prayer notifications from
+     * showing? Checked only when at least one prayer is switched on. Never
+     * prompts for permission.
+     *
+     * @returns {Promise<null | { reason: 'not-asked'|'off'|'hidden'|'category-off', title: string, message: string }>}
+     */
+    async getDeliveryProblem() {
+        try {
+            const saved = await StorageService.getPrayerNotificationSettings();
+            const prefs = saved?.settings;
+            const keys = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+            const on = prefs ? keys.filter((k) => prefs[k]?.enabled) : [];
+            if (on.length === 0) return null;
+
+            const perm = await Notifications.getPermissionsAsync();
+            if (perm.status === 'undetermined') {
+                return {
+                    reason: 'not-asked',
+                    title: 'Allow prayer notifications',
+                    message: 'AJR needs permission to notify you at prayer times.',
+                };
+            }
+            if (perm.status !== 'granted') {
+                return {
+                    reason: 'off',
+                    title: 'Prayer notifications are off',
+                    message: 'Notifications for AJR are turned off in your phone settings, so prayer notifications can’t arrive.',
+                };
+            }
+            if (Platform.OS === 'ios' && perm.ios?.allowsAlert === false) {
+                return {
+                    reason: 'hidden',
+                    title: 'Prayer notifications are hidden',
+                    message: 'AJR notifications are allowed but Lock Screen, Notification Centre and Banners are all off, so you won’t see them.',
+                };
+            }
+            if (Platform.OS === 'android') {
+                // Categories (channels) the user's choices actually use
+                const modes = new Set();
+                for (const k of on) {
+                    const mode = prefs[k].soundMode || prefs.soundMode || 'athan';
+                    modes.add(CHANNELS[mode] ? mode : 'beep');
+                    if (prefs[k].reminderEnabled) modes.add(mode === 'silent' || mode === 'vibration' ? mode : 'alerts');
+                }
+                const blocked = [];
+                for (const mode of modes) {
+                    const channel = await Notifications.getNotificationChannelAsync(CHANNELS[mode].id).catch(() => null);
+                    if (channel && channel.importance === Notifications.AndroidImportance.NONE) blocked.push(CHANNELS[mode].name);
+                }
+                if (blocked.length) {
+                    return {
+                        reason: 'category-off',
+                        title: 'Some prayer notifications are off',
+                        message: `“${blocked.join('”, “')}” notifications are turned off for AJR in your phone settings.`,
+                    };
+                }
+            }
+            return null;
+        } catch (err) {
+            console.warn('[NOTIFICATION] Could not check notification settings:', err?.message);
+            return null;
+        }
+    },
+
     /** Sign-out / account deletion: stop this phone's prayer notifications. */
     clearPrayerNotificationsForSignOut() {
         return this._enqueuePrayerJob(async () => {

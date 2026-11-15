@@ -526,73 +526,190 @@ console.log('\n4. Prayer notifications stay booked through everyday use\n');
     let seed = 20261115;
     const rand = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32; };
 
-    let stepsChecked = 0;
-    let eventsChecked = 0;
-    let opens = 0;
-    let worldFailures = 0;
-    for (const [name, lat, lng, tz] of WORLD) {
-        for (const windowStart of WINDOWS) {
-            process.env.TZ = tz;
-            globalThis.__platform = rand() < 0.5 ? 'ios' : 'android';
-            resetDevice();
-            online(); signedIn();
-            FAKE_NOW = RealDate.parse(windowStart);
-            account.onboarding = null;
-            setPrayerSettings('athan');
-            await SS.saveLocation(lat, lng);
+    const KEYS = { Fajr: 'fajr', Dhuhr: 'dhuhr', Asr: 'asr', Maghrib: 'maghrib', Isha: 'isha' };
+    const MODES = ['athan', 'beep', 'vibration', 'silent'];
+    const randomPrefs = () => {
+        const prefs = {};
+        for (const k of Object.values(KEYS)) {
+            prefs[k] = { enabled: rand() < 0.6, reminderEnabled: rand() < 0.5, soundMode: MODES[Math.floor(rand() * MODES.length)] };
+        }
+        return prefs;
+    };
+    /** What the user chose must decide each notification's sound (and Android channel). */
+    const soundProblem = (n, prefs) => {
+        const key = n.content.data.prayer;
+        const mode = prefs[key].soundMode;
+        const isStart = n.content.data.notifType === 'start';
+        const effective = isStart ? mode : (mode === 'silent' || mode === 'vibration' ? mode : 'alerts');
+        const sound = n.content.sound;
+        const soundOk = effective === 'athan' ? typeof sound === 'string' && sound.startsWith('azan')
+            : effective === 'vibration' || effective === 'silent' ? sound === false
+                : sound === true;
+        const channelOk = globalThis.__platform !== 'android' || n.trigger.channelId === `ajr_${effective}_v6`;
+        return soundOk && channelOk ? null : `"${n.content.title}" sound=${sound} channel=${n.trigger.channelId} but ${key} is set to ${mode}`;
+    };
 
-            // Expected notification instants for the whole window (+ margin)
-            const expected = [];
-            for (let k = -1; k < 10; k++) {
-                const d = new Date(FAKE_NOW); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + k);
-                const day = await PTS.getPrayerTimesForDate(lat, lng, d);
-                for (const p of PRAYERS) {
-                    const start = day.instants[p].getTime();
-                    expected.push({ t: start, title: `${p} Prayer` });
-                    const end = ENDS[p] ? day.instants[ENDS[p]].getTime() : day.nextFajrAt && new RealDate(day.nextFajrAt).getTime();
-                    if (end && end - 20 * 60e3 > start) expected.push({ t: end - 20 * 60e3, title: `${p} Reminder` });
+    const runWorld = async ({ randomChoices }) => {
+        let stepsChecked = 0;
+        let eventsChecked = 0;
+        let opens = 0;
+        let changes = 0;
+        let worldFailures = 0;
+        let offChecked = 0;
+        for (const [name, lat, lng, tz] of WORLD) {
+            for (const windowStart of WINDOWS) {
+                process.env.TZ = tz;
+                globalThis.__platform = rand() < 0.5 ? 'ios' : 'android';
+                resetDevice();
+                online(); signedIn();
+                FAKE_NOW = RealDate.parse(windowStart);
+                account.onboarding = null;
+                setPrayerSettings('athan');
+                let prefs = { fajr: {}, dhuhr: {}, asr: {}, maghrib: {}, isha: {} };
+                for (const k of Object.keys(prefs)) prefs[k] = { ...account.onboarding.prayer[k] };
+                if (randomChoices) {
+                    prefs = randomPrefs();
+                    account.onboarding.prayer = { ...prefs, soundMode: prefs.fajr.soundMode };
                 }
-            }
+                await SS.saveLocation(lat, lng);
 
-            await appOpen(); // first open (onboarding)
-            const endAt = FAKE_NOW + 7 * 864e5;
-            let nextOpenAt = FAKE_NOW + (2 + rand() * 20) * 3600e3;
-            let firstMissing = null;
-            for (; FAKE_NOW < endAt; FAKE_NOW += 10 * 60e3) {
-                // Delivered notifications leave the queue
-                for (let i = Notifications.scheduled.length - 1; i >= 0; i--) {
-                    if (new RealDate(Notifications.scheduled[i].trigger.date).getTime() <= FAKE_NOW) Notifications.scheduled.splice(i, 1);
-                }
-                if (FAKE_NOW >= nextOpenAt) {
-                    opens++;
-                    const r = rand();
-                    if (r < 0.25) { offline(); await appOpen(); online(); }                     // no internet
-                    else if (r < 0.45) await openBeforeSignIn();                                // cold launch
-                    else if (r < 0.65) await Promise.all([appOpen(), NS.resyncPrayerNotifications()]); // + Home screen sync
-                    else await appOpen();
-                    nextOpenAt = FAKE_NOW + (4 + rand() * 20) * 3600e3; // 1–4 opens a day, sometimes a gap
-                }
-                stepsChecked++;
-                const booked = new Set(queued().map((n) => `${n.content.title.replace(/^\S+ /, '')}@${new RealDate(n.trigger.date).getTime()}`));
-                for (const e of expected) {
-                    if (e.t <= FAKE_NOW || e.t > FAKE_NOW + 864e5) continue;
-                    eventsChecked++;
-                    if (!booked.has(`${e.title}@${e.t}`) && !firstMissing) {
-                        firstMissing = `${e.title} at ${new RealDate(e.t).toISOString()} not booked (checked at ${new RealDate(FAKE_NOW).toISOString()})`;
+                // Every possible notification for the whole window (+ margin)
+                const candidates = [];
+                for (let k = -1; k < 10; k++) {
+                    const d = new Date(FAKE_NOW); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + k);
+                    const day = await PTS.getPrayerTimesForDate(lat, lng, d);
+                    for (const p of PRAYERS) {
+                        const start = day.instants[p].getTime();
+                        candidates.push({ t: start, title: `${p} Prayer`, key: KEYS[p], type: 'start' });
+                        const end = ENDS[p] ? day.instants[ENDS[p]].getTime() : day.nextFajrAt && new RealDate(day.nextFajrAt).getTime();
+                        if (end && end - 20 * 60e3 > start) candidates.push({ t: end - 20 * 60e3, title: `${p} Reminder`, key: KEYS[p], type: 'reminder' });
                     }
                 }
-                // iOS keeps at most 64 pending: ≤ 62 prayer + 2 repeating ring reminders
-                if (queued().length > 62 || Notifications.scheduled.length > 64 || duplicates() > 0) {
-                    if (!firstMissing) firstMissing = `${queued().length} queued, ${duplicates()} duplicates at ${new RealDate(FAKE_NOW).toISOString()}`;
+                const wanted = (c) => prefs[c.key].enabled && (c.type === 'start' || prefs[c.key].reminderEnabled);
+
+                await appOpen(); // first open (onboarding)
+                const endAt = FAKE_NOW + 7 * 864e5;
+                let nextOpenAt = FAKE_NOW + (2 + rand() * 20) * 3600e3;
+                let firstProblem = null;
+                const problem = (msg) => { if (!firstProblem) firstProblem = `${msg} (at ${new RealDate(FAKE_NOW).toISOString()})`; };
+                for (; FAKE_NOW < endAt; FAKE_NOW += 10 * 60e3) {
+                    // Delivered notifications leave the queue
+                    for (let i = Notifications.scheduled.length - 1; i >= 0; i--) {
+                        if (new RealDate(Notifications.scheduled[i].trigger.date).getTime() <= FAKE_NOW) Notifications.scheduled.splice(i, 1);
+                    }
+                    if (FAKE_NOW >= nextOpenAt) {
+                        opens++;
+                        const r = rand();
+                        if (r < 0.25) { offline(); await appOpen(); online(); }                     // no internet
+                        else if (r < 0.45) await openBeforeSignIn();                                // cold launch
+                        else if (r < 0.65) await Promise.all([appOpen(), NS.resyncPrayerNotifications()]); // + Home screen sync
+                        else await appOpen();
+                        if (randomChoices && rand() < 0.35) {
+                            // User changes their choices on the Notifications screen (sometimes offline)
+                            changes++;
+                            prefs = randomPrefs();
+                            account.onboarding.prayer = { ...prefs, soundMode: prefs.fajr.soundMode }; // Firestore applies it locally at once
+                            const wasOffline = rand() < 0.4;
+                            if (wasOffline) offline();
+                            await NS.schedulePrayerNotifications({ ...prefs });
+                            if (wasOffline) online();
+                        }
+                        nextOpenAt = FAKE_NOW + (4 + rand() * 20) * 3600e3; // 1–4 opens a day, sometimes a gap
+                    }
+                    stepsChecked++;
+                    const inWindow = (t) => t > FAKE_NOW && t <= FAKE_NOW + 864e5;
+                    const upcomingQueued = queued().filter((n) => inWindow(new RealDate(n.trigger.date).getTime()));
+                    const booked = new Map(upcomingQueued.map((n) => [`${n.content.title.replace(/^\S+ /, '')}@${new RealDate(n.trigger.date).getTime()}`, n]));
+                    const allowed = new Set();
+                    for (const c of candidates) {
+                        if (!inWindow(c.t)) continue;
+                        const id = `${c.title}@${c.t}`;
+                        if (wanted(c)) {
+                            allowed.add(id);
+                            eventsChecked++;
+                            if (!booked.has(id)) problem(`${c.title} at ${new RealDate(c.t).toISOString()} is on but not booked`);
+                        } else {
+                            offChecked++;
+                        }
+                    }
+                    for (const [id, n] of booked) {
+                        if (!allowed.has(id)) problem(`${id} is booked but ${n.content.data.prayer} ${n.content.data.notifType === 'start' ? 'notifications are' : 'reminder is'} off (or not at a prayer time)`);
+                        else { const sp = soundProblem(n, prefs); if (sp) problem(sp); }
+                    }
+                    // iOS keeps at most 64 pending: ≤ 62 prayer + 2 repeating ring reminders
+                    if (queued().length > 62 || Notifications.scheduled.length > 64 || duplicates() > 0) {
+                        problem(`${queued().length} queued, ${duplicates()} duplicates`);
+                    }
                 }
+                if (firstProblem) worldFailures++;
+                ok(!firstProblem, `${name} (${windowStart.slice(0, 10)}${randomChoices ? ', random choices' : ''}): ${firstProblem}`);
             }
-            if (firstMissing) worldFailures++;
-            ok(!firstMissing, `${name} (${windowStart.slice(0, 10)}): ${firstMissing}`);
         }
+        online(); signedIn();
+        return { stepsChecked, eventsChecked, opens, changes, worldFailures, offChecked };
+    };
+
+    {
+        const r = await runWorld({ randomChoices: false });
+        console.log(`  · All prayers on — ${WORLD.length} cities × ${WINDOWS.length} weeks, ${r.opens} app opens (offline, before sign-in, simultaneous): ` +
+            `${r.eventsChecked} upcoming notifications checked at ${r.stepsChecked} moments${r.worldFailures ? `, ${r.worldFailures} weeks with a problem` : ', none missing or late'}`);
     }
-    online(); signedIn();
-    console.log(`  · ${WORLD.length} cities × ${WINDOWS.length} weeks, ${opens} app opens (offline, before sign-in, simultaneous): ` +
-        `${eventsChecked} upcoming notifications checked at ${stepsChecked} moments${worldFailures ? `, ${worldFailures} weeks with a missing notification` : ', none missing or late'}`);
+    {
+        const r = await runWorld({ randomChoices: true });
+        console.log(`  · Random choices — same cities and weeks, each prayer on/off, reminder on/off, athan/beep/vibrate/silent, ` +
+            `changed ${r.changes} times on the Notifications screen (some offline): ${r.eventsChecked} switched-on notifications checked booked, ` +
+            `${r.offChecked} switched-off ones checked not booked${r.worldFailures ? `, ${r.worldFailures} weeks with a problem` : ', every one right, with the chosen sound'}`);
+    }
+}
+
+// ─────────────────────────────────────────────────────────────
+// 5. Warning when the phone's settings block prayer notifications
+// ─────────────────────────────────────────────────────────────
+console.log('\n5. Warning when phone settings block prayer notifications\n');
+{
+    const lines = [];
+    const expectWarning = async (title, platform, setup, reason) => {
+        resetDevice();
+        globalThis.__platform = platform;
+        Object.assign(Notifications.permission, { status: 'granted', ios: { allowsAlert: true } });
+        await NS.setupChannels();
+        await setup();
+        const problem = await NS.getDeliveryProblem();
+        const pass = (problem?.reason ?? null) === reason;
+        ok(pass, `${title}: got ${problem?.reason ?? 'no warning'}, expected ${reason ?? 'no warning'}`);
+        lines.push(`${pass ? '✓' : '✗'} ${title} → ${reason ? `"${problem?.title}"` : 'no warning'}`);
+        return problem;
+    };
+    const prayers = (overrides = {}) => {
+        const p = { enabled: true, soundMode: 'athan', reminderEnabled: true };
+        return { fajr: p, dhuhr: p, asr: p, maghrib: p, isha: p, ...overrides };
+    };
+    const save = (settings) => SS.savePrayerNotificationSettings(settings, 'user-a');
+    const blockChannel = (id) => Notifications.channels.set(id, { ...Notifications.channels.get(id), importance: Notifications.AndroidImportance.NONE });
+    const off = { enabled: false, soundMode: 'athan', reminderEnabled: false };
+
+    await expectWarning('Everything allowed (iPhone)', 'ios', () => save(prayers()), null);
+    await expectWarning('Everything allowed (Android)', 'android', () => save(prayers()), null);
+    await expectWarning('Notifications off for AJR (iPhone)', 'ios', async () => { await save(prayers()); Notifications.permission.status = 'denied'; }, 'off');
+    await expectWarning('Notifications off for AJR (Android)', 'android', async () => { await save(prayers()); Notifications.permission.status = 'denied'; }, 'off');
+    await expectWarning('Never asked for permission', 'ios', async () => { await save(prayers()); Notifications.permission.status = 'undetermined'; }, 'not-asked');
+    await expectWarning('iPhone: allowed but Lock Screen, Centre and Banners off', 'ios', async () => { await save(prayers()); Notifications.permission.ios.allowsAlert = false; }, 'hidden');
+    {
+        const p = await expectWarning('Android: "Athan Alert" category turned off', 'android', async () => { await save(prayers()); blockChannel('ajr_athan_v6'); }, 'category-off');
+        ok(!!p?.message.includes('Athan Alert'), `category warning names the category: ${p?.message}`);
+    }
+    await expectWarning('Android: reminder category off while reminders are on', 'android', async () => { await save(prayers()); blockChannel('ajr_alerts_v6'); }, 'category-off');
+    await expectWarning('Android: reminder category off but no reminders chosen', 'android', async () => {
+        const p = { enabled: true, soundMode: 'athan', reminderEnabled: false };
+        await save({ fajr: p, dhuhr: p, asr: p, maghrib: p, isha: p }); blockChannel('ajr_alerts_v6');
+    }, null);
+    await expectWarning('Android: beep category off but every prayer uses athan', 'android', async () => { await save(prayers()); blockChannel('ajr_beep_v6'); }, null);
+    await expectWarning('All prayers switched off (nothing to warn about)', 'ios', async () => {
+        await save({ fajr: off, dhuhr: off, asr: off, maghrib: off, isha: off }); Notifications.permission.status = 'denied';
+    }, null);
+    await expectWarning('Notification choices not set up yet', 'ios', async () => { Notifications.permission.status = 'denied'; }, null);
+    Object.assign(Notifications.permission, { status: 'granted', ios: { allowsAlert: true } });
+    for (const line of lines) console.log(`  ${line}`);
 }
 
 console.log(failures ? `\n${failures} of ${checks} check(s) FAILED\n` : `\nAll ${checks} notification, sync & widget checks passed\n`);

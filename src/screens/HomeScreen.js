@@ -14,6 +14,7 @@ import {
     AppState,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import NotificationHealthBanner from '../components/NotificationHealthBanner';
 import YoutubeIframe from 'react-native-youtube-iframe';
 import Slider from '@react-native-community/slider';
 import { Ionicons } from '@expo/vector-icons';
@@ -1395,6 +1396,9 @@ const HomeScreen = ({ navigation }) => {
                     </TouchableOpacity>
                 </View>
             </View>
+
+            {/* Warns if phone settings block prayer notifications */}
+            <NotificationHealthBanner />
 
             {/* Location Card */}
             <TouchableOpacity

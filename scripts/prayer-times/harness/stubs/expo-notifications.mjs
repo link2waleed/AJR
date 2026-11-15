@@ -1,9 +1,12 @@
-export const AndroidImportance = { MAX: 5, HIGH: 4, LOW: 2 };
+// Same values as expo-notifications
+export const AndroidImportance = { UNKNOWN: 0, UNSPECIFIED: 1, NONE: 2, MIN: 3, LOW: 4, DEFAULT: 5, HIGH: 6, MAX: 7 };
 export const SchedulableTriggerInputTypes = { DATE: 'date', DAILY: 'daily' };
 export const scheduled = [];
 export const channels = new Map();
 export const setNotificationHandler = () => {};
-export const getPermissionsAsync = async () => ({ status: 'granted' });
+// What the phone's settings say (tests change it)
+export const permission = { status: 'granted', ios: { allowsAlert: true } };
+export const getPermissionsAsync = async () => JSON.parse(JSON.stringify(permission));
 export const requestPermissionsAsync = async () => ({ status: 'granted' });
 export const deleteNotificationChannelAsync = async (id) => { channels.delete(id); };
 export const setNotificationChannelAsync = async (id, config) => { channels.set(id, config); };

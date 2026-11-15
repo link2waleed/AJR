@@ -16,6 +16,7 @@ import FirebaseService from '../services/FirebaseService';
 import NotificationService from '../services/NotificationService';
 import StorageService from '../services/StorageService';
 import NotificationPermissionModal from '../components/NotificationPermissionModal';
+import NotificationHealthBanner from '../components/NotificationHealthBanner';
 
 import fajrIcon from '../../assets/images/fajr.png';
 import duhurIcon from '../../assets/images/duhur.png';
@@ -134,6 +135,7 @@ const NotificationsScreen = ({ navigation, route }) => {
     const [prayerSettings, setPrayerSettings] = useState(DEFAULT_SETTINGS);
     const [loading, setLoading] = useState(true);
     const [showPermModal, setShowPermModal] = useState(false);
+    const [healthKey, setHealthKey] = useState(0); // bump to re-check the phone settings warning
 
     useEffect(() => {
         const loadSettings = async () => {
@@ -198,6 +200,7 @@ const NotificationsScreen = ({ navigation, route }) => {
                 fullData?.timings,
                 fullData?.timezone
             );
+            setHealthKey((k) => k + 1); // re-check the phone settings warning
             await accountSave;
         } catch (err) {
             console.error('NotificationsScreen: failed to save prayer settings', err);
@@ -247,6 +250,9 @@ const NotificationsScreen = ({ navigation, route }) => {
                     <Text style={styles.subtitle}>
                         Choose which prayers to receive notifications for and customize the sound for each
                     </Text>
+
+                    {/* ── Warns if phone settings block prayer notifications ── */}
+                    <NotificationHealthBanner refreshKey={healthKey} />
 
                     {/* ── Prayer Cards ── */}
                     {loading ? (
