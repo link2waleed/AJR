@@ -139,13 +139,23 @@ function checkSchedule(label, city, school, mode, { method, adjustments } = {}) 
         }
     }
     for (const n of reminders) ok(!isAthan(n), `${label}: reminder "${n.content.title}" plays the athan`);
+    // Sunrise: one per day at the exact sunrise time, always the beep (system) sound
+    const sunriseAt = new Set(truth.map((d) => d.instants.Sunrise.getTime()));
+    const sunriseNotifs = Notifications.scheduled.filter((n) => n.content.data.notifType === 'sunrise');
+    ok(sunriseNotifs.length >= 5, `${label}: only ${sunriseNotifs.length} Sunrise notifications booked`);
+    for (const n of sunriseNotifs) {
+        const t = new RealDate(n.trigger.date).getTime();
+        ok(sunriseAt.has(t), `${label}: Sunrise notification at ${new RealDate(t).toISOString()} is not at sunrise`);
+        ok(!isAthan(n) && n.content.sound === true, `${label}: Sunrise notification must use the beep sound (sound=${n.content.sound})`);
+        if (globalThis.__platform === 'android') ok(n.trigger.channelId === 'ajr_beep_v6', `${label}: Sunrise on channel ${n.trigger.channelId}, expected the beep channel`);
+    }
     if (mode === 'beep') for (const n of Notifications.scheduled) ok(!isAthan(n) && n.content.sound === true, `${label}: beep uses the athan sound`);
     if (mode === 'athan') ok(starts.every(isAthan), `${label}: athan-mode prayer notification without athan sound`);
     if (globalThis.__platform === 'android') {
         ok(Notifications.channels.get('ajr_athan_v6')?.sound === 'azan_android.mp3', `${label}: athan channel sound`);
         ok(Notifications.channels.has('ajr_beep_v6') && Notifications.channels.get('ajr_beep_v6').sound === undefined, `${label}: beep channel must use the system sound`);
     }
-    return { starts: starts.length, reminders: reminders.length };
+    return { starts: starts.length, reminders: reminders.length + sunriseNotifs.length };
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -294,12 +304,14 @@ console.log('\n3. Home-screen widgets\n');
 
     const replay = (label, payload, city, school, fromMs, hours) => {
         const truth = groundTruth(city, school);
-        const all = truth.flatMap((d) => PRAYERS.map((p) => ({ p, at: d.instants[p].getTime() }))).sort((a, b) => a.at - b.at);
+        const WIDGET_ITEMS = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+        const all = truth.flatMap((d) => WIDGET_ITEMS.map((p) => ({ p, at: d.instants[p].getTime() }))).sort((a, b) => a.at - b.at);
         const schedule = payload.nextSalah.schedule || [];
         ok(schedule.length >= 30, `${label}: widget schedule has only ${schedule.length} entries (need ~7 days)`);
         ok(schedule.every((x) => KOTLIN_ISO.test(x.targetDateString)), `${label}: schedule dates not in the format the Android widget parses`);
         ok(schedule.every((x, i) => i === 0 || RealDate.parse(x.targetDateString) > RealDate.parse(schedule[i - 1].targetDateString)), `${label}: schedule not strictly in time order`);
-        ok(schedule.every((x) => !/sunrise/i.test(x.name)), `${label}: Sunrise listed as a salah`);
+        ok(schedule.some((x) => x.name === 'Sunrise'), `${label}: Sunrise missing from the widget's "next" list`);
+        ok(schedule.every((x, i) => x.name !== 'Sunrise' || (schedule[i - 1]?.name ?? 'Fajr') === 'Fajr'), `${label}: Sunrise not right after Fajr in the widget list`);
         let steps = 0;
         for (let t = fromMs; t < fromMs + hours * 3600e3; t += 10 * 60e3) {
             const shown = widgetShows(payload, t);
@@ -433,8 +445,9 @@ console.log('\n4. Prayer notifications stay booked through everyday use\n');
         const before = upcoming().length;
         const result = await fn();
         const after = upcoming().length;
-        const pass = before === 10 && after === 10 && duplicates() === 0 && (result?.extra ?? true);
-        ok(pass, `${title}: next 24 h had ${before} → ${after} notifications (expected 10), ${duplicates()} duplicates`);
+        // 5 prayers + 5 reminders + Sunrise
+        const pass = before === 11 && after === 11 && duplicates() === 0 && (result?.extra ?? true);
+        ok(pass, `${title}: next 24 h had ${before} → ${after} notifications (expected 11), ${duplicates()} duplicates`);
         named.push(`${pass ? '✓' : '✗'} ${title}`);
     };
 
@@ -469,8 +482,8 @@ console.log('\n4. Prayer notifications stay booked through everyday use\n');
         await appOpen(); // later app open, still offline: uses the saved choices
         online();
         const fajr = upcoming().filter((n) => n.content.title.includes('Fajr'));
-        const pass = fajr.length === 0 && upcoming().length === 8;
-        ok(pass, `Fajr turned off offline: ${fajr.length} Fajr notifications left, ${upcoming().length} in next 24 h (expected 0 and 8)`);
+        const pass = fajr.length === 0 && upcoming().length === 9;
+        ok(pass, `Fajr turned off offline: ${fajr.length} Fajr notifications left, ${upcoming().length} in next 24 h (expected 0 and 9: 4 prayers, 4 reminders, Sunrise)`);
         named.push(`${pass ? '✓' : '✗'} London, a prayer turned off while offline stays off`);
     }
     {
@@ -533,13 +546,16 @@ console.log('\n4. Prayer notifications stay booked through everyday use\n');
         for (const k of Object.values(KEYS)) {
             prefs[k] = { enabled: rand() < 0.6, reminderEnabled: rand() < 0.5, soundMode: MODES[Math.floor(rand() * MODES.length)] };
         }
+        // Sunrise: never chosen (follows the prayers), or switched on / off
+        const r = rand();
+        prefs.sunrise = r < 0.3 ? {} : { enabled: r < 0.7 };
         return prefs;
     };
     /** What the user chose must decide each notification's sound (and Android channel). */
     const soundProblem = (n, prefs) => {
         const key = n.content.data.prayer;
-        const mode = prefs[key].soundMode;
-        const isStart = n.content.data.notifType === 'start';
+        const mode = key === 'sunrise' ? 'beep' : prefs[key].soundMode;
+        const isStart = n.content.data.notifType === 'start' || key === 'sunrise';
         const effective = isStart ? mode : (mode === 'silent' || mode === 'vibration' ? mode : 'alerts');
         const sound = n.content.sound;
         const soundOk = effective === 'athan' ? typeof sound === 'string' && sound.startsWith('azan')
@@ -581,11 +597,14 @@ console.log('\n4. Prayer notifications stay booked through everyday use\n');
                     for (const p of PRAYERS) {
                         const start = day.instants[p].getTime();
                         candidates.push({ t: start, title: `${p} Prayer`, key: KEYS[p], type: 'start' });
+                        if (p === 'Fajr') candidates.push({ t: day.instants.Sunrise.getTime(), title: 'Sunrise', key: 'sunrise', type: 'sunrise' });
                         const end = ENDS[p] ? day.instants[ENDS[p]].getTime() : day.nextFajrAt && new RealDate(day.nextFajrAt).getTime();
                         if (end && end - 20 * 60e3 > start) candidates.push({ t: end - 20 * 60e3, title: `${p} Reminder`, key: KEYS[p], type: 'reminder' });
                     }
                 }
-                const wanted = (c) => prefs[c.key].enabled && (c.type === 'start' || prefs[c.key].reminderEnabled);
+                const wanted = (c) => c.key === 'sunrise'
+                    ? NS.isSunriseOn(prefs)
+                    : prefs[c.key].enabled && (c.type === 'start' || prefs[c.key].reminderEnabled);
 
                 await appOpen(); // first open (onboarding)
                 const endAt = FAKE_NOW + 7 * 864e5;
@@ -703,13 +722,82 @@ console.log('\n5. Warning when phone settings block prayer notifications\n');
         const p = { enabled: true, soundMode: 'athan', reminderEnabled: false };
         await save({ fajr: p, dhuhr: p, asr: p, maghrib: p, isha: p }); blockChannel('ajr_alerts_v6');
     }, null);
-    await expectWarning('Android: beep category off but every prayer uses athan', 'android', async () => { await save(prayers()); blockChannel('ajr_beep_v6'); }, null);
+    await expectWarning('Android: beep category off but every prayer uses athan and Sunrise is off', 'android', async () => {
+        await save(prayers({ sunrise: { enabled: false } })); blockChannel('ajr_beep_v6');
+    }, null);
+    {
+        const p = await expectWarning('Android: beep category off while Sunrise is on', 'android', async () => { await save(prayers()); blockChannel('ajr_beep_v6'); }, 'category-off');
+        ok(!!p?.message.includes('Prayer Beep'), `Sunrise warning names the beep category: ${p?.message}`);
+    }
     await expectWarning('All prayers switched off (nothing to warn about)', 'ios', async () => {
         await save({ fajr: off, dhuhr: off, asr: off, maghrib: off, isha: off }); Notifications.permission.status = 'denied';
     }, null);
     await expectWarning('Notification choices not set up yet', 'ios', async () => { Notifications.permission.status = 'denied'; }, null);
     Object.assign(Notifications.permission, { status: 'granted', ios: { allowsAlert: true } });
     for (const line of lines) console.log(`  ${line}`);
+}
+
+// ─────────────────────────────────────────────────────────────
+// 6. Sunrise as "next" (Home and Prayer Times) and how far ahead is booked
+// ─────────────────────────────────────────────────────────────
+console.log('\n6. Sunrise shown as next after Fajr; booking horizon\n');
+{
+    const { readFileSync } = await import('node:fs');
+    for (const [file, label] of [['screens/HomeScreen.js', 'Home "Upcoming" card'], ['screens/MyHub/PrayerTimesScreen.js', 'Prayer Times countdown']]) {
+        const src = readFileSync(new URL(`../../src/${file}`, import.meta.url), 'utf8');
+        ok(/getStatusForData\(prayerData, (new Date\(\)|now), \{ includeSunrise: true \}\)/.test(src), `${label} must include Sunrise as next`);
+        console.log(`  ✓ ${label} uses Fajr → Sunrise → Dhuhr`);
+    }
+
+    const ORDER = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+    let moments = 0;
+    const places = [['London', 51.5074, -0.1278, 'Europe/London'], ['Makkah', 21.3891, 39.8579, 'Asia/Riyadh'], ['Sydney', -33.8688, 151.2093, 'Australia/Sydney'], ['New York', 40.7128, -74.006, 'America/New_York']];
+    for (const [name, lat, lng, tz] of places) {
+        process.env.TZ = tz;
+        resetDevice();
+        FAKE_NOW = RealDate.parse('2026-11-19T00:00:00Z');
+        const d = new Date(FAKE_NOW); d.setHours(12, 0, 0, 0);
+        const day = await PTS.getPrayerTimesForDate(lat, lng, d);
+        const prayerData = { timings: day.timings, timezone: day.timezone, instants: day.instants, nextFajrAt: day.nextFajrAt, previousIshaAt: day.previousIshaAt };
+        const seq = [...ORDER.map((p) => ({ p, at: day.instants[p].getTime() })), { p: 'Fajr', at: new RealDate(day.nextFajrAt).getTime() }];
+        let firstWrong = null;
+        // every 5 minutes from today's Fajr until local midnight (the app loads the new day then)
+        const midnight = new Date(d); midnight.setHours(24, 0, 0, 0);
+        for (let t = day.instants.Fajr.getTime(); t < Math.min(seq[seq.length - 1].at, midnight.getTime()); t += 5 * 60e3) {
+            FAKE_NOW = t; moments++;
+            const { next, current } = PTS.getStatusForData(prayerData, new Date(t), { includeSunrise: true });
+            const expected = seq.find((x) => x.at > t);
+            if ((next?.name !== expected.p || next.at.getTime() !== expected.at) && !firstWrong) {
+                firstWrong = `at ${new RealDate(t).toISOString()} next is ${next?.name}, expected ${expected.p}`;
+            }
+            // Prayer-completion logic is unchanged: Sunrise is never the "current" prayer
+            const legacy = PTS.getStatusForData(prayerData, new Date(t));
+            if (legacy.current?.name === 'Sunrise' && !firstWrong) firstWrong = 'Sunrise reported as current prayer';
+        }
+        ok(!firstWrong, `${name}: ${firstWrong}`);
+        console.log(`  ${firstWrong ? '✗' : '✓'} ${name}: next is Fajr → Sunrise → Dhuhr → Asr → Maghrib → Isha → next Fajr at every 5-minute step until midnight`);
+    }
+
+    // Booking horizon with everything on (the iPhone keeps 64 pending notifications)
+    process.env.TZ = 'Europe/London';
+    resetDevice();
+    auth.currentUser = { uid: 'user-a' };
+    FAKE_NOW = RealDate.parse('2026-11-19T12:00:00Z');
+    account.onboarding = null;
+    setPrayerSettings('athan');
+    await SS.saveLocation(51.5074, -0.1278);
+    await NS.resyncPrayerNotifications();
+    const prayerQueued = Notifications.scheduled.filter((n) => n.content.data?.type === 'prayer');
+    const lastAt = Math.max(...prayerQueued.map((n) => new RealDate(n.trigger.date).getTime()));
+    const daysAhead = (lastAt - FAKE_NOW) / 864e5;
+    ok(prayerQueued.length === 62 && daysAhead >= 5, `everything on: ${prayerQueued.length} booked, ${daysAhead.toFixed(1)} days ahead (expected 62, at least 5 days)`);
+    console.log(`  ✓ Everything on (London): ${prayerQueued.length} notifications booked, ${daysAhead.toFixed(1)} days ahead (iPhone limit 64 incl. 2 ring reminders)`);
+    const p = { enabled: true, soundMode: 'athan', reminderEnabled: false };
+    await NS.schedulePrayerNotifications({ fajr: p, dhuhr: { ...p, enabled: false }, asr: { ...p, enabled: false }, maghrib: { ...p, enabled: false }, isha: p });
+    const fewer = Notifications.scheduled.filter((n) => n.content.data?.type === 'prayer');
+    const fewerDays = (Math.max(...fewer.map((n) => new RealDate(n.trigger.date).getTime())) - FAKE_NOW) / 864e5;
+    ok(fewerDays >= 7, `fewer prayers on: only ${fewerDays.toFixed(1)} days ahead`);
+    console.log(`  ✓ Only Fajr, Isha and Sunrise on: ${fewer.length} booked, ${fewerDays.toFixed(1)} days ahead`);
 }
 
 console.log(failures ? `\n${failures} of ${checks} check(s) FAILED\n` : `\nAll ${checks} notification, sync & widget checks passed\n`);

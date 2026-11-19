@@ -188,7 +188,8 @@ const WidgetService = {
             let nextSalahData = { name: '—', timeRemaining: '—', timeString: '—', targetDateString: null, schedule: [] };
             if (prayerTimings && timezone) {
                 try {
-                    const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+                    // Sunrise is shown as "next" between Fajr and Dhuhr
+                    const PRAYERS = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
                     const now = new Date();
                     const PrayerTimeService = require('./PrayerTimeService').default;
                     const { buildDayInstants, projectInstantsToDay } = require('./prayer/time');

@@ -97,6 +97,18 @@ const currentUid = () => {
     }
 };
 
+// iOS keeps at most 64 pending notifications per app; 2 are the repeating ring reminders.
+const PRAYER_NOTIFICATION_LIMIT = 62;
+
+/**
+ * Is the Sunrise notification on? An explicit choice wins; until the user
+ * sets it, it is on whenever any prayer notification is on.
+ */
+const isSunriseOn = (settings) => {
+    if (typeof settings?.sunrise?.enabled === 'boolean') return settings.sunrise.enabled;
+    return ['fajr', 'dhuhr', 'duhur', 'asr', 'maghrib', 'isha'].some((k) => settings?.[k]?.enabled);
+};
+
 /** Account `prayer` object (onboarding-info) → per-prayer notification settings. */
 const normalizePrayerSettings = (prayer) => {
     if (!prayer) return null;
@@ -118,6 +130,8 @@ const normalizePrayerSettings = (prayer) => {
         asr: parsePrayer(asr),
         maghrib: parsePrayer(maghrib),
         isha: parsePrayer(isha),
+        // Sunrise: on/off only (always the beep sound); unset = follows the prayers
+        sunrise: typeof prayer.sunrise?.enabled === 'boolean' ? { enabled: prayer.sunrise.enabled } : undefined,
         soundMode: globalSoundMode,
     };
 };
@@ -136,6 +150,7 @@ Notifications.setNotificationHandler({
 
 // ─── NotificationService ──────────────────────────────────────────────────────
 const NotificationService = {
+    isSunriseOn,
     _ringReminderLock: Promise.resolve(),
     _prayerQueue: Promise.resolve(),
     _queuedResync: null,
@@ -468,7 +483,8 @@ const NotificationService = {
             const prefs = saved?.settings;
             const keys = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
             const on = prefs ? keys.filter((k) => prefs[k]?.enabled) : [];
-            if (on.length === 0) return null;
+            const sunriseOn = !!prefs && isSunriseOn(prefs);
+            if (on.length === 0 && !sunriseOn) return null;
 
             const perm = await Notifications.getPermissionsAsync();
             if (perm.status === 'undetermined') {
@@ -494,7 +510,7 @@ const NotificationService = {
             }
             if (Platform.OS === 'android') {
                 // Categories (channels) the user's choices actually use
-                const modes = new Set();
+                const modes = new Set(sunriseOn ? ['beep'] : []);
                 for (const k of on) {
                     const mode = prefs[k].soundMode || prefs.soundMode || 'athan';
                     modes.add(CHANNELS[mode] ? mode : 'beep');
@@ -564,15 +580,17 @@ const NotificationService = {
     },
 
     /**
-     * Calculate today + the next 5 days, then swap the queued prayer
-     * notifications for the new set. Each day's exact prayer instants are
-     * calculated on the device for the saved location (no network), so
-     * notifications are correct on DST days, when Isha falls after midnight,
-     * and when offline. At most 62 (yesterday's last 2 + 6 days × 10), plus the
-     * 2 repeating ring reminders, = iOS's limit of 64 pending notifications.
+     * Calculate the coming days, then swap the queued prayer notifications
+     * for the new set. Each day's exact prayer instants are calculated on the
+     * device for the saved location (no network), so notifications are
+     * correct on DST days, when Isha falls after midnight, and when offline.
+     *
+     * The soonest 62 are booked (+ the 2 repeating ring reminders = iOS's
+     * limit of 64): about 5½ days ahead with every prayer, reminder and
+     * Sunrise on, up to a week with fewer.
      */
     async _bookPrayerNotifications(prayerSettings, prayerTimings, timezone = 'UTC') {
-        console.log('[NOTIFICATION] Booking prayer notifications (6 days)...');
+        console.log('[NOTIFICATION] Booking prayer notifications...');
 
         const granted = await this.requestPermissions();
         if (!granted) {
@@ -602,7 +620,7 @@ const NotificationService = {
         let daysCalculated = 0;
         // Yesterday is included for what it still has ahead: its Isha when that
         // falls after midnight, and the Isha reminder just before today's Fajr.
-        for (let dayOffset = -1; dayOffset < 6; dayOffset++) {
+        for (let dayOffset = -1; dayOffset <= 7; dayOffset++) {
             const date = new Date();
             date.setHours(12, 0, 0, 0);
             date.setDate(date.getDate() + dayOffset);
@@ -637,15 +655,22 @@ const NotificationService = {
             return false;
         }
 
-        // 2. Swap the old set for the new one
+        // 2. Keep the soonest that fit, then swap the old set for the new one
+        const now = Date.now();
+        const toBook = requests
+            .filter((r) => r.date.getTime() > now)
+            .sort((a, b) => a.date - b.date)
+            .slice(0, PRAYER_NOTIFICATION_LIMIT);
+
         await this.cancelAllPrayerNotifications();
         let booked = 0;
-        for (const request of requests) {
+        for (const request of toBook) {
             if (await this.scheduleAt(request)) booked++;
         }
 
         const total = await this.getScheduledCount();
-        console.log(`[NOTIFICATION] SUCCESS: ${booked} of ${requests.length} booked across ${daysCalculated} days, ${total} total in queue`);
+        const until = toBook.length ? toBook[toBook.length - 1].date.toISOString() : '-';
+        console.log(`[NOTIFICATION] SUCCESS: ${booked} of ${toBook.length} booked (until ${until}), ${total} total in queue`);
         return true;
     },
 
@@ -668,6 +693,18 @@ const NotificationService = {
             { local: 'isha', timingKey: 'Isha', endsAt: null },
         ];
 
+        // 🌅 Sunrise: not a prayer (Fajr time ends) — always the beep sound, never the athan
+        const sunriseDate = instants?.Sunrise ? new Date(instants.Sunrise) : null;
+        if (sunriseDate && sunriseDate > now && isSunriseOn(prayerSettings)) {
+            requests.push({
+                title: '🌅 Sunrise',
+                body: 'The sun is rising — Fajr time has ended',
+                date: sunriseDate,
+                soundMode: 'beep',
+                data: { prayer: 'sunrise', notifType: 'sunrise' },
+            });
+        }
+
         for (const { local, timingKey, endsAt } of prayerMap) {
             // Support both 'duhur' (old UI key) and 'dhuhr' (DB key) for backward compat
             const settings = prayerSettings[local] || prayerSettings[local === 'dhuhr' ? 'duhur' : local];
@@ -679,8 +716,7 @@ const NotificationService = {
             const soundMode = settings.soundMode || prayerSettings.soundMode || 'athan';
             const prayerDate = instants?.[timingKey] ? new Date(instants[timingKey]) : null;
 
-            // 1️⃣  At-prayer-time notification (the ONLY notification that may play the athan;
-            //     Sunrise is not a prayer and is never scheduled with a sound of its own)
+            // 1️⃣  At-prayer-time notification (the ONLY notification that may play the athan)
             if (prayerDate && prayerDate > now) {
                 requests.push({
                     title: `🕌 ${label} Prayer`,

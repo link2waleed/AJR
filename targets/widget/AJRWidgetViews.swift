@@ -127,7 +127,7 @@ struct NextSalahView: View {
                 Image(systemName: "moon.stars.fill")
                     .font(.system(size: compact ? 10 : 12))
                     .foregroundColor(AJRColors.sage)
-                Text("Next Prayer")
+                Text("Next")
                     .font(.system(size: compact ? 12 : 13, weight: .semibold))
                     .foregroundColor(AJRColors.textGrey)
                     .textCase(.uppercase)
@@ -183,7 +183,7 @@ struct MediumNextSalahView: View {
             VStack(alignment: .leading, spacing: 2) {
                 // Top row: Next Prayer and Time
                 HStack(alignment: .center) {
-                    Text("Next Prayer")
+                    Text("Next")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundColor(AJRColors.textGrey)
                         .textCase(.uppercase)

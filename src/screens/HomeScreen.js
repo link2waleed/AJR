@@ -1113,8 +1113,8 @@ const HomeScreen = ({ navigation }) => {
     };
 
     /**
-     * Next prayer, from exact prayer instants (handles DST days and Isha after
-     * midnight). Sunrise is skipped.
+     * Next item, from exact prayer instants (handles DST days and Isha after
+     * midnight). Sunrise is included: Fajr → Sunrise → Dhuhr.
      */
     const calculateNextPrayerByLocation = () => {
         if (!prayerData?.timings || !prayerData?.timezone) {
@@ -1124,7 +1124,7 @@ const HomeScreen = ({ navigation }) => {
             };
         }
         try {
-            const { next } = PrayerTimeService.getStatusForData(prayerData, new Date());
+            const { next } = PrayerTimeService.getStatusForData(prayerData, new Date(), { includeSunrise: true });
             if (!next) {
                 return { name: 'Fajr', time: prayerData.timings?.Fajr || '--:--' };
             }
@@ -1449,7 +1449,7 @@ const HomeScreen = ({ navigation }) => {
                     /> */}
                     <View style={styles.nextPrayerTextContainer}>
                         <Text style={styles.nextPrayerText}>
-                            Upcoming Prayer : {displayData.nextPrayer} • {convertTo24Hour(displayData.nextPrayerTime)}
+                            Upcoming : {displayData.nextPrayer} • {convertTo24Hour(displayData.nextPrayerTime)}
                         </Text>
                         {/* {displayData.timezone && displayData.timezone !== 'UTC' && (
                             <Text style={styles.nextPrayerTimezone}>

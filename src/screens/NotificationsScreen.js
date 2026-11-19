@@ -58,6 +58,7 @@ const DEFAULT_SETTINGS = {
     asr: { enabled: false, soundMode: 'athan', reminderEnabled: false },
     maghrib: { enabled: false, soundMode: 'athan', reminderEnabled: false },
     isha: { enabled: false, soundMode: 'athan', reminderEnabled: false },
+    sunrise: {}, // { enabled } once the user chooses; until then it follows the prayers
 };
 
 // ── Per-Prayer Expandable Card ──────────────────────────────────────────────
@@ -128,6 +129,31 @@ const PrayerCard = ({ prayer, settings, onSettingChange }) => {
     );
 };
 
+// ── Sunrise card: on/off only — always the beep sound, no reminder ──────────
+const SunriseCard = ({ enabled, onChange }) => (
+    <View style={styles.prayerCard}>
+        <View style={styles.prayerHeader}>
+            <View style={styles.sunriseIconBox}>
+                <Ionicons name="partly-sunny-outline" size={20} color="#6F806F" />
+            </View>
+            <View style={styles.sunriseText}>
+                <Text style={styles.prayerNameInline}>Sunrise</Text>
+                <Text style={styles.settingSubtext}>Beep when the sun rises (Fajr time ends)</Text>
+            </View>
+            <View style={styles.prayerControls}>
+                <Switch
+                    value={enabled}
+                    onValueChange={onChange}
+                    trackColor={{ false: '#E0E0E0', true: colors.primary.sage }}
+                    thumbColor="#FFFFFF"
+                    ios_backgroundColor="#E0E0E0"
+                    accessibilityLabel="Sunrise notification"
+                />
+            </View>
+        </View>
+    </View>
+);
+
 // ── Main Screen ─────────────────────────────────────────────────────────────
 const NotificationsScreen = ({ navigation, route }) => {
     const source = route?.params?.source || 'home';
@@ -161,6 +187,7 @@ const NotificationsScreen = ({ navigation, route }) => {
                     asr: parsePrayer(prayer.asr, globalSoundMode),
                     maghrib: parsePrayer(prayer.maghrib, globalSoundMode),
                     isha: parsePrayer(prayer.isha, globalSoundMode),
+                    sunrise: typeof prayer.sunrise?.enabled === 'boolean' ? { enabled: prayer.sunrise.enabled } : {},
                 });
             } catch (err) {
                 console.error('NotificationsScreen: failed to load prayer settings', err);
@@ -182,6 +209,7 @@ const NotificationsScreen = ({ navigation, route }) => {
                 asr: { enabled: updatedSettings.asr.enabled, soundMode: updatedSettings.asr.soundMode, reminderEnabled: updatedSettings.asr.reminderEnabled },
                 maghrib: { enabled: updatedSettings.maghrib.enabled, soundMode: updatedSettings.maghrib.soundMode, reminderEnabled: updatedSettings.maghrib.reminderEnabled },
                 isha: { enabled: updatedSettings.isha.enabled, soundMode: updatedSettings.isha.soundMode, reminderEnabled: updatedSettings.isha.reminderEnabled },
+                sunrise: updatedSettings.sunrise,
                 soundMode: updatedSettings.fajr.soundMode, // backward compat global key
             });
             accountSave.catch(() => { }); // reported below; avoid an early unhandled-rejection warning
@@ -196,6 +224,7 @@ const NotificationsScreen = ({ navigation, route }) => {
                     asr: updatedSettings.asr,
                     maghrib: updatedSettings.maghrib,
                     isha: updatedSettings.isha,
+                    sunrise: updatedSettings.sunrise,
                 },
                 fullData?.timings,
                 fullData?.timezone
@@ -262,12 +291,20 @@ const NotificationsScreen = ({ navigation, route }) => {
                     ) : (
                         <View style={styles.cardsContainer}>
                             {prayers.map((prayer) => (
-                                <PrayerCard
-                                    key={prayer.id}
-                                    prayer={prayer}
-                                    settings={prayerSettings[prayer.id]}
-                                    onSettingChange={handleSettingChange}
-                                />
+                                <React.Fragment key={prayer.id}>
+                                    <PrayerCard
+                                        prayer={prayer}
+                                        settings={prayerSettings[prayer.id]}
+                                        onSettingChange={handleSettingChange}
+                                    />
+                                    {/* Sunrise sits between Fajr and Duhur, as in the day */}
+                                    {prayer.id === 'fajr' && (
+                                        <SunriseCard
+                                            enabled={NotificationService.isSunriseOn(prayerSettings)}
+                                            onChange={(value) => handleSettingChange('sunrise', 'enabled', value)}
+                                        />
+                                    )}
+                                </React.Fragment>
                             ))}
                         </View>
                     )}
@@ -374,6 +411,26 @@ const styles = StyleSheet.create({
         width: wpx(36),
         height: hpx(36),
         marginRight: spacing.md,
+    },
+    sunriseIconBox: {
+        width: wpx(36),
+        height: wpx(36),
+        borderRadius: wpx(8),
+        backgroundColor: '#D9EEDA',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: spacing.md,
+    },
+    sunriseText: {
+        flex: 1,
+        flexShrink: 1,
+        marginRight: spacing.sm,
+    },
+    prayerNameInline: {
+        fontSize: rfs(16),
+        fontWeight: typography.fontWeight.medium,
+        color: colors.text.black,
+        flexShrink: 1,
     },
     prayerName: {
         flex: 1,

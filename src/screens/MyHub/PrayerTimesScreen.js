@@ -278,9 +278,10 @@ const PrayerTimesScreen = ({ navigation }) => {
         if (!prayerData || !prayerData.timings || !prayerData.timezone) return null;
 
         try {
-            // Exact instants → correct across DST changes and Isha after midnight
+            // Exact instants → correct across DST changes and Isha after midnight.
+            // Sunrise counts as "next" between Fajr and Dhuhr.
             const now = currentTime;
-            const { next } = PrayerTimeService.getStatusForData(prayerData, now);
+            const { next } = PrayerTimeService.getStatusForData(prayerData, now, { includeSunrise: true });
             if (!next) {
                 return { name: 'Fajr', time: prayerData.timings.Fajr, countdown: 'tomorrow' };
             }

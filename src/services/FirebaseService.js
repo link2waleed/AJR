@@ -168,6 +168,7 @@ class FirebaseService {
             // prayerSettings shape:
             // { fajr, dhuhr, asr, maghrib, isha } — each: { enabled, soundMode, reminderEnabled }
             // + soundMode (global string for backward compatibility)
+            // + sunrise: { enabled } (optional)
             const prayerData = {
                 fajr: {
                     enabled: prayerSettings.fajr?.enabled ?? false,
@@ -195,6 +196,11 @@ class FirebaseService {
                     soundMode: prayerSettings.isha?.soundMode || 'athan',
                 },
                 soundMode: prayerSettings.soundMode || 'athan',
+                // Sunrise: on/off only (always the beep sound). Left unset until the
+                // user chooses, so it keeps following the prayers by default.
+                ...(typeof prayerSettings.sunrise?.enabled === 'boolean'
+                    ? { sunrise: { enabled: prayerSettings.sunrise.enabled } }
+                    : {}),
             };
 
             await firestore()
