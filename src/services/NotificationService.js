@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import PrayerTimeService from './PrayerTimeService';
-import { buildDayInstants, projectInstantsToDay } from './prayer/time';
+import { buildDayInstants, projectInstantsToDay, formatHHMM } from './prayer/time';
 import StorageService from './StorageService';
 import FirebaseService from './FirebaseService';
 import messaging from '@react-native-firebase/messaging';
@@ -107,6 +107,19 @@ const PRAYER_NOTIFICATION_LIMIT = 62;
 const isSunriseOn = (settings) => {
     if (typeof settings?.sunrise?.enabled === 'boolean') return settings.sunrise.enabled;
     return ['fajr', 'dhuhr', 'duhur', 'asr', 'maghrib', 'isha'].some((k) => settings?.[k]?.enabled);
+};
+
+/** "7:24 am" — a time at the prayer location, 12-hour, as shown in the Sunrise notification. */
+const format12h = (date, timeZone) => {
+    const [h, m] = formatHHMM(date, timeZone).split(':').map(Number);
+    return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+};
+
+/** "London, GB" (or "London", or null) for the Sunrise notification. */
+const placeLabel = (settings) => {
+    const city = settings?.city && settings.city !== 'Unknown' ? settings.city : null;
+    if (!city) return null;
+    return settings.countryCode ? `${city}, ${settings.countryCode}` : city;
 };
 
 /** Account `prayer` object (onboarding-info) → per-prayer notification settings. */
@@ -627,6 +640,7 @@ const NotificationService = {
 
             let instants = null;
             let nextFajrAt = null;
+            let dayTimezone = timezone || 'UTC';
 
             if (hasLocation) {
                 try {
@@ -635,6 +649,7 @@ const NotificationService = {
                     );
                     instants = day.instants;
                     nextFajrAt = day.nextFajrAt;
+                    dayTimezone = day.timezone || dayTimezone;
                 } catch (err) {
                     console.warn(`[NOTIFICATION] Calculation failed for day +${dayOffset}:`, err?.message);
                 }
@@ -646,7 +661,10 @@ const NotificationService = {
             if (!instants) continue;
 
             if (dayOffset >= 0) daysCalculated++;
-            requests.push(...this._buildDayRequests(prayerSettings, instants, nextFajrAt));
+            requests.push(...this._buildDayRequests(prayerSettings, instants, nextFajrAt, {
+                timezone: dayTimezone,
+                place: placeLabel(settings),
+            }));
         }
 
         if (daysCalculated === 0) {
@@ -679,9 +697,10 @@ const NotificationService = {
      * @param {Object} prayerSettings
      * @param {Object} instants    { Fajr: Date, Sunrise: Date, Dhuhr: Date, ... }
      * @param {Date}   [nextFajrAt] tomorrow's Fajr (for the Isha reminder)
+     * @param {Object} [context]    { timezone, place } for the Sunrise text
      * @returns {Array<{title, body, date, soundMode, data}>}
      */
-    _buildDayRequests(prayerSettings, instants, nextFajrAt) {
+    _buildDayRequests(prayerSettings, instants, nextFajrAt, { timezone = 'UTC', place = null } = {}) {
         const requests = [];
         const now = new Date();
 
@@ -697,8 +716,9 @@ const NotificationService = {
         const sunriseDate = instants?.Sunrise ? new Date(instants.Sunrise) : null;
         if (sunriseDate && sunriseDate > now && isSunriseOn(prayerSettings)) {
             requests.push({
-                title: '🌅 Sunrise',
-                body: 'The sun is rising — Fajr time has ended',
+                // e.g. "Sunrise at 7:24 am" / "🕌 View prayer times in London, GB"
+                title: `Sunrise at ${format12h(sunriseDate, timezone)}`,
+                body: place ? `🕌 View prayer times in ${place}` : '🕌 View prayer times',
                 date: sunriseDate,
                 soundMode: 'beep',
                 data: { prayer: 'sunrise', notifType: 'sunrise' },

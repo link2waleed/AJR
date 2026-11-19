@@ -79,9 +79,9 @@ const ok = (cond, msg) => {
 };
 
 const CITIES = {
-    London: { lat: 51.5074, lng: -0.1278, tz: 'Europe/London', method: 'MOONSIGHTING', defaultSchool: 0 },
-    Karachi: { lat: 24.8607, lng: 67.0011, tz: 'Asia/Karachi', method: 'KARACHI', defaultSchool: 1 },
-    'New York': { lat: 40.7128, lng: -74.006, tz: 'America/New_York', method: 'ISNA', defaultSchool: 0 },
+    London: { lat: 51.5074, lng: -0.1278, tz: 'Europe/London', method: 'MOONSIGHTING', defaultSchool: 0, place: 'London, GB' },
+    Karachi: { lat: 24.8607, lng: 67.0011, tz: 'Asia/Karachi', method: 'KARACHI', defaultSchool: 1, place: 'Karachi, PK' },
+    'New York': { lat: 40.7128, lng: -74.006, tz: 'America/New_York', method: 'ISNA', defaultSchool: 0, place: 'New York, US' },
 };
 const PRAYERS = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
 
@@ -107,6 +107,22 @@ const groundTruth = (city, school, method = city.method, adjustments = {}) => {
         days.push(calculateDay({ latitude: city.lat, longitude: city.lng, date: d, timezone: city.tz, methodKey: method, school, adjustments }));
     }
     return days;
+};
+
+/** "Fajr Prayer" / "Fajr Reminder" / "Sunrise", from the notification's data (not its wording). */
+const notifLabel = (n) => {
+    const { prayer, notifType } = n.content.data || {};
+    if (notifType === 'sunrise') return 'Sunrise';
+    const name = { fajr: 'Fajr', dhuhr: 'Dhuhr', asr: 'Asr', maghrib: 'Maghrib', isha: 'Isha' }[prayer];
+    return `${name} ${notifType === 'reminder' ? 'Reminder' : 'Prayer'}`;
+};
+
+/** "7:24 am" at the city's local time, worked out independently of the app's formatter. */
+const clock12 = (t, tz) => {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new RealDate(t));
+    const h = Number(parts.find((x) => x.type === 'hour').value);
+    const m = parts.find((x) => x.type === 'minute').value;
+    return `${h % 12 || 12}:${m} ${h < 12 ? 'am' : 'pm'}`;
 };
 
 const isAthan = (n) =>
@@ -147,6 +163,9 @@ function checkSchedule(label, city, school, mode, { method, adjustments } = {}) 
         const t = new RealDate(n.trigger.date).getTime();
         ok(sunriseAt.has(t), `${label}: Sunrise notification at ${new RealDate(t).toISOString()} is not at sunrise`);
         ok(!isAthan(n) && n.content.sound === true, `${label}: Sunrise notification must use the beep sound (sound=${n.content.sound})`);
+        // Wording requested by the client: "Sunrise at 7:24 am" / "🕌 View prayer times in London, GB"
+        ok(n.content.title === `Sunrise at ${clock12(t, city.tz)}`, `${label}: Sunrise title "${n.content.title}", expected "Sunrise at ${clock12(t, city.tz)}"`);
+        ok(n.content.body === `🕌 View prayer times in ${city.place}`, `${label}: Sunrise text "${n.content.body}", expected "🕌 View prayer times in ${city.place}"`);
         if (globalThis.__platform === 'android') ok(n.trigger.channelId === 'ajr_beep_v6', `${label}: Sunrise on channel ${n.trigger.channelId}, expected the beep channel`);
     }
     if (mode === 'beep') for (const n of Notifications.scheduled) ok(!isAthan(n) && n.content.sound === true, `${label}: beep uses the athan sound`);
@@ -638,7 +657,7 @@ console.log('\n4. Prayer notifications stay booked through everyday use\n');
                     stepsChecked++;
                     const inWindow = (t) => t > FAKE_NOW && t <= FAKE_NOW + 864e5;
                     const upcomingQueued = queued().filter((n) => inWindow(new RealDate(n.trigger.date).getTime()));
-                    const booked = new Map(upcomingQueued.map((n) => [`${n.content.title.replace(/^\S+ /, '')}@${new RealDate(n.trigger.date).getTime()}`, n]));
+                    const booked = new Map(upcomingQueued.map((n) => [`${notifLabel(n)}@${new RealDate(n.trigger.date).getTime()}`, n]));
                     const allowed = new Set();
                     for (const c of candidates) {
                         if (!inWindow(c.t)) continue;
@@ -653,7 +672,13 @@ console.log('\n4. Prayer notifications stay booked through everyday use\n');
                     }
                     for (const [id, n] of booked) {
                         if (!allowed.has(id)) problem(`${id} is booked but ${n.content.data.prayer} ${n.content.data.notifType === 'start' ? 'notifications are' : 'reminder is'} off (or not at a prayer time)`);
-                        else { const sp = soundProblem(n, prefs); if (sp) problem(sp); }
+                        else {
+                            const sp = soundProblem(n, prefs); if (sp) problem(sp);
+                            if (n.content.data.notifType === 'sunrise') {
+                                const want = `Sunrise at ${clock12(new RealDate(n.trigger.date).getTime(), tz)}`;
+                                if (n.content.title !== want || !n.content.body.startsWith('🕌 View prayer times')) problem(`Sunrise reads "${n.content.title} / ${n.content.body}", expected "${want} / 🕌 View prayer times…"`);
+                            }
+                        }
                     }
                     // iOS keeps at most 64 pending: ≤ 62 prayer + 2 repeating ring reminders
                     if (queued().length > 62 || Notifications.scheduled.length > 64 || duplicates() > 0) {
