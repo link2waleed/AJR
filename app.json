@@ -12,7 +12,7 @@
     },
     "ios": {
       "supportsTablet": false,
-      "buildNumber": "29",
+      "buildNumber": "30",
       "bundleIdentifier": "com.my.AJR",
       "appleTeamId": "PC29FS8HQP",
       "googleServicesFile": "./GoogleService-Info.plist",
