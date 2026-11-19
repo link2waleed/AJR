@@ -68,6 +68,8 @@ class CombinedWidgetProvider : BaseWidgetProvider() {
 
         // Update salah section
         views.setTextViewText(R.id.salah_name, data.nextSalah.name)
+        // Sunrise isn't a prayer: "Next", otherwise "Next Salah"
+        views.setTextViewText(R.id.salah_label, if (data.nextSalah.name == "Sunrise") "Next" else "Next Salah")
         val remainingSeconds = calculateRemainingTime(data.nextSalah.targetDateString)
         views.setTextViewText(
             R.id.time_remaining,
@@ -78,6 +80,8 @@ class CombinedWidgetProvider : BaseWidgetProvider() {
     private fun updateLargeLayout(views: RemoteViews, data: WidgetData) {
         // Top section: Next Salah + Circle
         views.setTextViewText(R.id.salah_name, data.nextSalah.name)
+        // Sunrise isn't a prayer: "Next", otherwise "Next Salah"
+        views.setTextViewText(R.id.salah_label, if (data.nextSalah.name == "Sunrise") "Next" else "Next Salah")
 
         val remainingSeconds = calculateRemainingTime(data.nextSalah.targetDateString)
         views.setTextViewText(

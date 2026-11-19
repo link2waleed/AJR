@@ -28,6 +28,8 @@ class NextSalahWidgetProvider : BaseWidgetProvider() {
 
             // Set prayer name
             views.setTextViewText(R.id.salah_name, data.nextSalah.name)
+            // Sunrise isn't a prayer: "Next", otherwise "Next Salah"
+            views.setTextViewText(R.id.salah_label, if (data.nextSalah.name == "Sunrise") "Next" else "Next Salah")
 
             // Calculate and set time remaining
             val remainingSeconds = calculateRemainingTime(data.nextSalah.targetDateString)

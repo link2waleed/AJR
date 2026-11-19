@@ -748,6 +748,32 @@ console.log('\n6. Sunrise shown as next after Fajr; booking horizon\n');
         ok(/getStatusForData\(prayerData, (new Date\(\)|now), \{ includeSunrise: true \}\)/.test(src), `${label} must include Sunrise as next`);
         console.log(`  ✓ ${label} uses Fajr → Sunrise → Dhuhr`);
     }
+    {
+        // Home card wording: "Upcoming : Sunrise" but "Upcoming Prayer : Dhuhr"
+        const home = readFileSync(new URL('../../src/screens/HomeScreen.js', import.meta.url), 'utf8');
+        ok(home.includes("{displayData.nextPrayer === 'Sunrise' ? 'Upcoming' : 'Upcoming Prayer'} : {displayData.nextPrayer}"),
+            'Home card must say "Upcoming" for Sunrise and "Upcoming Prayer" for prayers');
+        console.log('  ✓ Home card says "Upcoming : Sunrise" and "Upcoming Prayer : <prayer>"');
+    }
+    {
+        // Widgets use the same wording rule: "Next" for Sunrise, "Next Prayer" / "Next Salah" for prayers
+        const read = (f) => readFileSync(new URL(`../../${f}`, import.meta.url), 'utf8');
+        const swift = read('targets/widget/AJRWidgetViews.swift');
+        const swiftLabels = swift.match(/Text\(data\.name == "Sunrise" \? "Next" : "Next Prayer"\)/g) || [];
+        ok(swiftLabels.length === 2 && !/Text\("Next( Prayer)?"\)/.test(swift), `iPhone widgets: ${swiftLabels.length} of 2 labels follow the Sunrise rule`);
+        const layouts = ['widget_next_salah_small', 'widget_next_salah_medium', 'widget_combined_medium', 'widget_combined_large'];
+        for (const l of layouts) {
+            const xml = read(`targets/android-widget/res/layout/${l}.xml`);
+            ok(/android:id="@\+id\/salah_label"\s+android:text="Next Salah"/.test(xml), `Android ${l}: label needs id salah_label (default "Next Salah")`);
+        }
+        for (const [f, n] of [['NextSalahWidgetProvider.kt', 1], ['CombinedWidgetProvider.kt', 2]]) {
+            const kt = read(`targets/android-widget/src/com/my/AJR/android/widget/${f}`);
+            const names = (kt.match(/setTextViewText\(R\.id\.salah_name,/g) || []).length;
+            const labels = (kt.match(/setTextViewText\(R\.id\.salah_label, if \(data\.nextSalah\.name == "Sunrise"\) "Next" else "Next Salah"\)/g) || []).length;
+            ok(names === n && labels === n, `Android ${f}: ${labels} of ${names} name updates also set the label`);
+        }
+        console.log('  ✓ Widgets say "Next" for Sunrise and "Next Prayer" (iPhone) / "Next Salah" (Android) for prayers');
+    }
 
     const ORDER = ['Fajr', 'Sunrise', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
     let moments = 0;

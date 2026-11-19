@@ -1449,7 +1449,8 @@ const HomeScreen = ({ navigation }) => {
                     /> */}
                     <View style={styles.nextPrayerTextContainer}>
                         <Text style={styles.nextPrayerText}>
-                            Upcoming : {displayData.nextPrayer} • {convertTo24Hour(displayData.nextPrayerTime)}
+                            {/* Sunrise isn't a prayer: "Upcoming : Sunrise", otherwise "Upcoming Prayer : Dhuhr" */}
+                            {displayData.nextPrayer === 'Sunrise' ? 'Upcoming' : 'Upcoming Prayer'} : {displayData.nextPrayer} • {convertTo24Hour(displayData.nextPrayerTime)}
                         </Text>
                         {/* {displayData.timezone && displayData.timezone !== 'UTC' && (
                             <Text style={styles.nextPrayerTimezone}>

@@ -26,7 +26,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginStart="4dp"
-            android:text="Next"
+            android:id="@+id/salah_label"
+            android:text="Next Salah"
             android:textSize="10sp"
             android:textColor="@color/widget_text_grey" />
 
