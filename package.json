@@ -12,6 +12,7 @@
     "verify:prayer-accuracy": "node --experimental-detect-module scripts/prayer-times/verify.mjs",
     "verify:prayer-dst": "node --experimental-detect-module scripts/prayer-times/verify-dst.mjs",
     "verify:prayer-notifications": "node --experimental-detect-module --import ./scripts/prayer-times/harness/register.mjs scripts/prayer-times/verify-notifications.mjs",
+    "verify:launch": "node --experimental-detect-module --import ./scripts/prayer-times/harness/register.mjs scripts/prayer-times/verify-launch.mjs",
     "fetch:prayer-fixtures": "node scripts/prayer-times/fetch-fixtures.mjs",
     "check:large-text": "node scripts/check-large-text.cjs",
     "verify:startup": "node --experimental-detect-module --import ./scripts/prayer-times/harness/register.mjs scripts/verify-startup.mjs",
@@ -19,7 +20,7 @@
     "verify:rules": "node scripts/verify-rules.mjs",
     "verify:quran-audio": "node --import ./scripts/ui-harness/register.mjs scripts/verify-quran-audio.mjs",
     "verify:premium": "node --import ./scripts/ui-harness/register.mjs scripts/verify-premium.mjs",
-    "verify:all": "npm run -s verify:prayer-accuracy && npm run -s verify:prayer-dst && npm run -s verify:prayer-notifications && npm run -s verify:startup && npm run -s verify:premium && npm run -s verify:quran-audio && npm run -s verify:push && npm run -s verify:rules && npm run -s check:large-text"
+    "verify:all": "npm run -s verify:prayer-accuracy && npm run -s verify:prayer-dst && npm run -s verify:prayer-notifications && npm run -s verify:launch && npm run -s verify:startup && npm run -s verify:premium && npm run -s verify:quran-audio && npm run -s verify:push && npm run -s verify:rules && npm run -s check:large-text"
   },
   "dependencies": {
     "@bacons/apple-targets": "^4.0.6",

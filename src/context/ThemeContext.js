@@ -68,6 +68,7 @@ export const ThemeProvider = ({ children }) => {
 
     // Track app state for foreground detection
     const appState = useRef(AppState.currentState);
+    const liveDataShownRef = useRef(false); // fresh prayer data has replaced the saved snapshot
 
     // COMPUTED: Effective theme = manual override ?? automatic
     // Manual preview takes precedence, but only until next automatic update
@@ -193,6 +194,7 @@ export const ThemeProvider = ({ children }) => {
             const school = await StorageService.getSchoolPreference();
             const data = await PrayerTimeService.getCompletePrayerData(lat, lng, new Date(), school);
             if (data) {
+                liveDataShownRef.current = true;
                 setPrayerData(data);
                 setMaghribTime(data.maghribTime);
             }
@@ -371,10 +373,62 @@ export const ThemeProvider = ({ children }) => {
     }, [evaluateTheme, refreshTheme]);
 
     /**
+     * Show today's saved data the moment the app opens (prayer times, city,
+     * weather), then evaluateTheme recalculates and replaces anything that
+     * changed. The saved prayer data is only used for the same day and place
+     * (StorageService.getDaySnapshot), so what is shown is what the
+     * calculation would give.
+     */
+    const showSavedSnapshot = useCallback(async () => {
+        try {
+            if (!(await LocationService.isLocationEnabledByUser())) return;
+            const saved = await StorageService.getLocation();
+            if (!Number.isFinite(saved?.latitude) || !Number.isFinite(saved?.longitude)) return;
+            const [day, city, cityInfo, cachedWeather] = await Promise.all([
+                PrayerTimeService.getSavedDayData(saved.latitude, saved.longitude),
+                CityService.getRawCachedCity(),
+                CityService.getRawCachedCityAndCountry?.(),
+                WeatherService.getRawCachedWeather(),
+            ]);
+            if (liveDataShownRef.current) return; // fresh data already arrived
+            setLocation((current) => current || { latitude: saved.latitude, longitude: saved.longitude });
+            if (city) setCityName((current) => current || city);
+            if (cityInfo?.country) setCountryName((current) => current || cityInfo.country);
+            if (cachedWeather) setWeather((current) => current || cachedWeather);
+            if (day?.timings) {
+                setPrayerData((current) => current || day);
+                setMaghribTime((current) => current || day.maghribTime);
+                // Same rule as ThemeResolver: evening while Fajr or Isha is next
+                const { next } = PrayerTimeService.getStatusForData(day, new Date(), { includeSunrise: true });
+                setAutomaticIsEvening(next?.name === 'Fajr' || next?.name === 'Isha');
+            }
+        } catch (error) {
+            console.warn('ThemeContext: Could not show saved data:', error?.message);
+        }
+    }, []);
+
+    /**
      * Initial theme evaluation on mount
      */
     useEffect(() => {
+        showSavedSnapshot();
         evaluateTheme();
+    }, [evaluateTheme, showSavedSnapshot]);
+
+    /**
+     * The phone has moved (fresh GPS fix after start-up): recalculate prayer
+     * times, city and weather, and rebook notifications for the new place.
+     */
+    useEffect(() => {
+        const unsubscribe = LocationService.onSignificantMove(() => {
+            evaluateTheme();
+            try {
+                require('../services/NotificationService').default.resyncPrayerNotifications();
+            } catch (e) {
+                console.warn('ThemeContext: Could not rebook notifications after a move:', e?.message);
+            }
+        });
+        return unsubscribe;
     }, [evaluateTheme]);
 
     /**

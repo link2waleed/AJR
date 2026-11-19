@@ -199,6 +199,12 @@ const LONDON_BOUNDS_BY_PRAYER = {
 const fetchLondonTimings = async (ymd, school) => {
     const memoKey = `${ymd}|${school}`;
     if (londonMemo.has(memoKey)) return londonMemo.get(memoKey);
+    // A published timetable day never changes: once downloaded, reuse it (also offline)
+    const saved = await StorageService.getLondonTimetableDay(memoKey);
+    if (saved) {
+        londonMemo.set(memoKey, saved);
+        return saved;
+    }
     if (Date.now() < londonUnavailableUntil) return null;
     try {
         const res = await withTimeout(fetch(`${LONDON_PROXY_URL}?date=${ymd}`));
@@ -219,6 +225,7 @@ const fetchLondonTimings = async (ymd, school) => {
             }
         }
         londonMemo.set(memoKey, timings);
+        await StorageService.saveLondonTimetableDay(memoKey, timings);
         return timings;
     } catch (error) {
         console.warn('PrayerTimeService: London timetable unavailable, calculating on device:', error?.message);
@@ -442,6 +449,7 @@ const getCompletePrayerData = async (latitude, longitude, date = new Date(), sch
         };
 
         if (isToday) {
+            await StorageService.saveDaySnapshot(result, latitude, longitude);
             await StorageService.savePrayerTimes(result, latitude, longitude);
             await StorageService.saveFullTimings(timings, day.date, timezone, {
                 instants: result.instants,
@@ -652,6 +660,13 @@ const applySettingsChange = async () => {
     }
 };
 
+/**
+ * Today's prayer data saved by the last getCompletePrayerData for this place
+ * (same day, ~1 km, same DST state and phone timezone), for showing instantly
+ * at launch while fresh data is calculated. Null when not valid.
+ */
+const getSavedDayData = (latitude, longitude) => StorageService.getDaySnapshot(latitude, longitude);
+
 /** @deprecated network APIs are no longer used; kept so old imports don't break. */
 const fetchPrayerTimes = async (latitude, longitude, date = new Date(), school) => {
     const day = await getPrayerTimesForDate(latitude, longitude, date, { school });
@@ -674,6 +689,7 @@ const PrayerTimeService = {
     // status helpers
     calculateNextPrayer,
     getStatusForData,
+    getSavedDayData,
     getDayInstants,
     getMaghribTime,
     getMaghribTimeAsDate,

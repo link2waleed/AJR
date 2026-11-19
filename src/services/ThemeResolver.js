@@ -77,8 +77,9 @@ const ThemeResolver = {
                 };
             }
 
-            // Step 2: Get location (with fallback to cached)
-            const location = await LocationService.getLocationWithFallback();
+            // Step 2: Location — the saved one at once; a fresh GPS fix is taken in
+            // the background and triggers a refresh if the phone has moved
+            const location = await LocationService.getLocationFast();
 
             if (!location) {
                 console.log('[THEME] No location available, using Day UI');

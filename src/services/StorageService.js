@@ -17,6 +17,31 @@ const STORAGE_KEYS = {
     PRAYER_GEO: '@ajr_prayer_geo',             // reverse-geocode cache used to pick the method
     PRAYER_SETTINGS_STAMP: '@ajr_prayer_settings_stamp', // { updatedAt, uid } of the last local change/sync
     PRAYER_NOTIF_SETTINGS: '@ajr_prayer_notification_settings', // { uid, settings } last known per-prayer notification choices
+    DAY_SNAPSHOT: '@ajr_prayer_day_snapshot',  // today's full prayer data, shown instantly at launch
+    LONDON_TIMETABLE: '@ajr_london_timetable', // official London Unified timetable days already downloaded
+};
+
+const LONDON_TIMETABLE_MAX_DAYS = 120;
+
+// London timetable saves run one at a time (see saveLondonTimetableDay)
+let londonSaveQueue = Promise.resolve();
+const saveLondonTimetableDayNow = async (key, timings) => {
+    try {
+        const raw = await AsyncStorage.getItem(STORAGE_KEYS.LONDON_TIMETABLE);
+        const all = raw ? JSON.parse(raw) : {};
+        all[key] = { timings, savedAt: Date.now() };
+        const keys = Object.keys(all);
+        if (keys.length > LONDON_TIMETABLE_MAX_DAYS) {
+            // Keep the most recently saved days
+            keys.sort((a, b) => all[a].savedAt - all[b].savedAt)
+                .slice(0, keys.length - LONDON_TIMETABLE_MAX_DAYS)
+                .forEach((k) => { delete all[k]; });
+        }
+        await AsyncStorage.setItem(STORAGE_KEYS.LONDON_TIMETABLE, JSON.stringify(all));
+        return true;
+    } catch (error) {
+        return false;
+    }
 };
 
 // Helper to create location hash for cache invalidation
@@ -227,6 +252,66 @@ const StorageService = {
             console.error('StorageService: Error getting full timings:', error);
             return null;
         }
+    },
+
+    /**
+     * Today's complete prayer data (as returned by getCompletePrayerData), so
+     * the Home screen can show it the moment the app opens. Only returned for
+     * the same day, the same place (~1 km), the same DST state and the same
+     * phone timezone; a settings change clears it (invalidatePrayerCache).
+     */
+    saveDaySnapshot: async (data, latitude, longitude) => {
+        try {
+            const timezone = data.timezone || 'UTC';
+            await AsyncStorage.setItem(STORAGE_KEYS.DAY_SNAPSHOT, JSON.stringify({
+                data,
+                date: getDateStringForTimezone(timezone),
+                locationHash: createLocationHash(latitude, longitude),
+                timezone,
+                tzAbbr: getTimezoneAbbr(timezone),
+                deviceTz: getDeviceTz(),
+            }));
+            return true;
+        } catch (error) {
+            return false;
+        }
+    },
+
+    getDaySnapshot: async (latitude, longitude) => {
+        try {
+            const raw = await AsyncStorage.getItem(STORAGE_KEYS.DAY_SNAPSHOT);
+            if (!raw) return null;
+            const snap = JSON.parse(raw);
+            const timezone = snap.timezone || 'UTC';
+            if (snap.date !== getDateStringForTimezone(timezone)) return null;
+            if (snap.locationHash !== createLocationHash(latitude, longitude)) return null;
+            if (snap.tzAbbr && snap.tzAbbr !== getTimezoneAbbr(timezone)) return null;
+            if (snap.deviceTz && snap.deviceTz !== getDeviceTz()) return null;
+            return snap.data || null;
+        } catch (error) {
+            return null;
+        }
+    },
+
+    /**
+     * Official London Unified timetable days already downloaded. A published
+     * day never changes, so it is fetched once and kept (last 120 days used).
+     * @param {string} key  "YYYY-MM-DD|school"
+     */
+    getLondonTimetableDay: async (key) => {
+        try {
+            const raw = await AsyncStorage.getItem(STORAGE_KEYS.LONDON_TIMETABLE);
+            return raw ? (JSON.parse(raw)[key]?.timings || null) : null;
+        } catch (error) {
+            return null;
+        }
+    },
+
+    saveLondonTimetableDay: (key, timings) => {
+        // Saves happen in parallel (yesterday/today/tomorrow); run them one at a
+        // time so each read-modify-write sees the previous one.
+        londonSaveQueue = londonSaveQueue.then(() => saveLondonTimetableDayNow(key, timings));
+        return londonSaveQueue;
     },
 
     getPrayerTimes: async (latitude, longitude) => {
@@ -565,7 +650,7 @@ const StorageService = {
     /** Drop cached prayer times so the next read recalculates with new settings. */
     invalidatePrayerCache: async () => {
         try {
-            await AsyncStorage.multiRemove([STORAGE_KEYS.PRAYER_TIMES, STORAGE_KEYS.FULL_TIMINGS]);
+            await AsyncStorage.multiRemove([STORAGE_KEYS.PRAYER_TIMES, STORAGE_KEYS.FULL_TIMINGS, STORAGE_KEYS.DAY_SNAPSHOT]);
             return true;
         } catch (error) {
             console.error('StorageService: Error invalidating prayer cache:', error);

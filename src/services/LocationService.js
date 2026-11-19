@@ -24,6 +24,24 @@ const withTimeout = (promise, ms) => new Promise((resolve, reject) => {
     );
 });
 
+// Start-up speed: the saved location is used at once and a fresh fix is taken
+// in the background. Prayer times shift ~4 s per km east-west, so a move under
+// SIGNIFICANT_MOVE_KM changes nothing visible; a larger one triggers a refresh.
+const SIGNIFICANT_MOVE_KM = 1;
+const BACKGROUND_FIX_MIN_INTERVAL_MS = 5 * 60 * 1000;
+const moveListeners = new Set();
+let backgroundFix = null;
+let lastBackgroundFixAt = 0;
+
+/** Great-circle distance in km. */
+const distanceKm = (a, b) => {
+    const rad = (d) => (d * Math.PI) / 180;
+    const dLat = rad(b.latitude - a.latitude);
+    const dLng = rad(b.longitude - a.longitude);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLng / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.sqrt(h));
+};
+
 // Permission status constants
 const PERMISSION_STATUS = {
     GRANTED: 'granted',
@@ -209,6 +227,54 @@ const LocationService = {
             return await StorageService.getLocation();
         }
     },
+
+    /**
+     * Location for start-up: the saved location straight away (no waiting
+     * for GPS), with a fresh fix taken in the background. If the fresh fix
+     * is SIGNIFICANT_MOVE_KM or more away, onSignificantMove listeners run so
+     * prayer times and notifications are recalculated for the new place.
+     * Without a saved location (first run) it waits for a fix as before.
+     */
+    getLocationFast: async () => {
+        try {
+            const stored = await StorageService.getLocation();
+            const hasStored = Number.isFinite(stored?.latitude) && Number.isFinite(stored?.longitude);
+            if (!hasStored) return await LocationService.getLocationWithFallback();
+            if (await LocationService.isPermissionGranted()) LocationService.refreshInBackground(stored);
+            return { latitude: stored.latitude, longitude: stored.longitude };
+        } catch (error) {
+            console.error('LocationService: Error in getLocationFast:', error);
+            return await LocationService.getLocationWithFallback();
+        }
+    },
+
+    /** Fresh fix in the background (at most every 5 minutes); notifies on a real move. */
+    refreshInBackground: (from) => {
+        if (backgroundFix) return backgroundFix;
+        if (Date.now() - lastBackgroundFixAt < BACKGROUND_FIX_MIN_INTERVAL_MS) return Promise.resolve(null);
+        backgroundFix = LocationService.getCurrentLocation()
+            .then((fresh) => {
+                lastBackgroundFixAt = Date.now();
+                if (fresh && from && distanceKm(from, fresh) >= SIGNIFICANT_MOVE_KM) {
+                    console.log(`LocationService: moved ${distanceKm(from, fresh).toFixed(1)} km, refreshing`);
+                    for (const cb of moveListeners) {
+                        try { cb(fresh); } catch (e) { console.warn('LocationService: move listener failed:', e?.message); }
+                    }
+                }
+                return fresh;
+            })
+            .catch(() => null)
+            .finally(() => { backgroundFix = null; });
+        return backgroundFix;
+    },
+
+    /** Called with the new location when the phone has moved (see getLocationFast). Returns an unsubscribe function. */
+    onSignificantMove: (callback) => {
+        moveListeners.add(callback);
+        return () => moveListeners.delete(callback);
+    },
+
+    distanceKm,
 
     /**
      * Force refresh location (for manual refresh button)

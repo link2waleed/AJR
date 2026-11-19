@@ -9,6 +9,7 @@ const STUBS = {
     'expo-notifications': stub('expo-notifications.mjs'),
     'react-native': stub('react-native.mjs'),
     '@react-native-firebase/messaging': stub('messaging.mjs'),
+    'expo-location': stub('expo-location.cjs'),
 };
 
 export async function resolve(specifier, context, next) {
