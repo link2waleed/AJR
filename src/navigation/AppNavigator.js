@@ -50,6 +50,10 @@ import {
 } from '../screens';
 
 import BottomTabNavigator from './BottomTabNavigator';
+import MyIbadahScreen from '../screens/MyHub/Recap/MyIbadahScreen';
+import RecapCardScreen from '../screens/MyHub/Recap/RecapCardScreen';
+import RecapInsightsScreen from '../screens/MyHub/Recap/RecapInsightsScreen';
+import RecapConsistencyScreen from '../screens/MyHub/Recap/RecapConsistencyScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -162,6 +166,10 @@ const AppNavigator = () => {
                     component={QiblaFinderScreen}
                 />
                 <Stack.Screen name="PrayerTimes" component={PrayerTimesScreen} />
+                <Stack.Screen name="MyIbadah" component={MyIbadahScreen} />
+                <Stack.Screen name="RecapCard" component={RecapCardScreen} />
+                <Stack.Screen name="RecapInsights" component={RecapInsightsScreen} />
+                <Stack.Screen name="RecapConsistency" component={RecapConsistencyScreen} />
                 <Stack.Screen name="Notifications" component={NotificationsScreen} />
                 <Stack.Screen name="PrayerAdjustments" component={PrayerAdjustmentsScreen} />
                 <Stack.Screen name="PrayerMethod" component={PrayerMethodScreen} />

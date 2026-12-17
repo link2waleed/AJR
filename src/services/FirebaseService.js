@@ -59,6 +59,7 @@ import firestore from '@react-native-firebase/firestore';
 import auth from '@react-native-firebase/auth';
 import { AppState } from 'react-native';
 import { ensureFirebaseApp } from './FirebaseInit';
+import { completeFromDashboard, undoDashboardCompletion, isPrayerDayComplete } from './prayerLog';
 
 function ensureFirebaseInitialized() {
     ensureFirebaseApp();
@@ -771,6 +772,9 @@ class FirebaseService {
      * Update activity completion status (auto-save per ring)
      * Stores completion status in root user document
      * Also stores the ring's percentage in dailyProgress
+     * and keeps a per-day record of rings marked done by hand in
+     * users/{uid}/daily-rings/{YYYY-MM-DD} (the root flags are reset every day;
+     * the My Ibadah recap reads this history).
      */
     static async updateActivityCompletion(activity, completed, percentage) {
         try {
@@ -796,10 +800,16 @@ class FirebaseService {
                 updateData['dailyProgress.lastUpdated'] = firestore.FieldValue.serverTimestamp();
             }
 
-            await firestore()
-                .collection('users')
-                .doc(user.uid)
-                .update(updateData);
+            const userRef = firestore().collection('users').doc(user.uid);
+            await Promise.all([
+                userRef.update(updateData),
+                userRef.collection('daily-rings').doc(this.getLocalDateKey()).set({
+                    [activity]: !!completed,
+                    updatedAt: firestore.FieldValue.serverTimestamp(),
+                }, { merge: true }),
+                // Ticking Prayers on the dashboard logs the prayers themselves (see prayerLog.js)
+                activity === 'prayers' ? this.logPrayersFromDashboard(!!completed) : null,
+            ]);
         } catch (error) {
             console.error(`FirebaseService: Error updating ${activity} completion:`, error);
             throw error;
@@ -852,7 +862,18 @@ class FirebaseService {
                 'dailyProgress.journalPercentage': 0,
             };
 
-            await firestore().collection('users').doc(user.uid).update(resetData);
+            const userRef = firestore().collection('users').doc(user.uid);
+            await Promise.all([
+                userRef.update(resetData),
+                // Today's hand-ticked rings are cleared too, so the recap matches the dashboard
+                userRef.collection('daily-rings').doc(todayStr || this.getLocalDateKey()).set({
+                    prayers: false,
+                    quran: false,
+                    dhikr: false,
+                    journaling: false,
+                    updatedAt: firestore.FieldValue.serverTimestamp(),
+                }, { merge: true }),
+            ]);
             console.log('FirebaseService: activityProgress reset to false after preference change');
         } catch (error) {
             console.error('FirebaseService: Error resetting activityProgress:', error);
@@ -1951,6 +1972,36 @@ class FirebaseService {
      * Save prayer completion status for today
      * @param {Object} prayerCompletion - { Fajr: boolean, Dhuhr: boolean, Asr: boolean, Maghrib: boolean, Isha: boolean }
      */
+    /**
+     * The Prayers ring was ticked (or un-ticked) on the dashboard.
+     * Ticked: the prayers not yet logged today are added, so the day has all five.
+     * Un-ticked: only the prayers that tick added are removed; ones the user logged stay.
+     */
+    static async logPrayersFromDashboard(completed) {
+        const user = auth().currentUser;
+        if (!user) throw new Error('No authenticated user');
+        const dateKey = this.getLocalDateKey();
+        const ref = firestore().collection('users').doc(user.uid).collection('daily-prayers').doc(dateKey);
+        let stored = {};
+        try {
+            const snap = await ref.get(); // from the local cache when offline
+            if (snap.exists) stored = snap.data() || {};
+        } catch (error) {
+            console.warn('FirebaseService: could not read today\'s prayers before the dashboard tick', error?.message);
+        }
+        if (completed) {
+            const { update } = completeFromDashboard(stored);
+            await ref.set({ date: dateKey, ...update, updatedAt: firestore.FieldValue.serverTimestamp() }, { merge: true });
+        } else {
+            const { update } = undoDashboardCompletion(stored);
+            await ref.set({
+                ...update,
+                addedFromDashboard: firestore.FieldValue.delete(),
+                updatedAt: firestore.FieldValue.serverTimestamp(),
+            }, { merge: true });
+        }
+    }
+
     static async savePrayerCompletion(prayerCompletion) {
         try {
             const user = auth().currentUser;
@@ -1972,8 +2023,20 @@ class FirebaseService {
                     Asr: prayerCompletion.Asr || false,
                     Maghrib: prayerCompletion.Maghrib || false,
                     Isha: prayerCompletion.Isha || false,
+                    // Prayers edited one by one: what is ticked now is the record
+                    addedFromDashboard: firestore.FieldValue.delete(),
                     updatedAt: firestore.FieldValue.serverTimestamp(),
                 }, { merge: true });
+
+            // A day is completed only with all five: if one is un-ticked on Prayer Times,
+            // the dashboard's Prayers tick (if any) no longer holds
+            if (!isPrayerDayComplete(prayerCompletion)) {
+                const userRef = firestore().collection('users').doc(user.uid);
+                Promise.all([
+                    userRef.update({ 'activityProgress.prayers': false }),
+                    userRef.collection('daily-rings').doc(dateKey).set({ prayers: false }, { merge: true }),
+                ]).catch((error) => console.warn('FirebaseService: could not clear the dashboard Prayers tick', error?.message));
+            }
 
             console.log('Prayer completion saved for', dateKey);
         } catch (error) {

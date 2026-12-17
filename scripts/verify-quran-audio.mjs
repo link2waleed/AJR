@@ -201,5 +201,26 @@ await scenario('Stop, errors and leaving the screen', async () => {
     ok(audio.sounds.every((s) => !s.loaded), 'leaving the Surah screen releases every player (no audio left running)');
 });
 
+await scenario('Surah screen (source checks)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const screenPath = process.env.AJR_SURAH_SCREEN
+        ? resolve(process.env.AJR_SURAH_SCREEN)
+        : new URL('../src/screens/MyHub/SurahDetailScreen.js', import.meta.url).pathname;
+    const src = readFileSync(screenPath, 'utf8');
+    const readingPlay = /playSequential\(([^,)]+)/g;
+    const queued = [...src.matchAll(readingPlay)].map((m) => m[1].trim());
+    ok(!queued.some((q) => /slice\(/.test(q)) && !/ayahsToPlay = surahDetails\.ayahs\.slice/.test(src),
+        'Reading tab "Play Audio" queues the whole surah, not only the ~10 ayahs drawn so far (stopped after ~2 min)');
+    ok(/activateKeepAwakeAsync/.test(src), 'screen stays on while recitation plays');
+    const footerAt = src.indexOf('ListFooterComponent');
+    const footer = src.slice(footerAt, src.indexOf('contentContainerStyle', footerAt));
+    ok(/onPress=\{goToNext\}/.test(footer), 'Translation tab ends with a Next Surah button');
+    const modal = src.slice(src.indexOf('{/* Reflection Modal */}'));
+    ok(/<ScrollView/.test(modal.slice(0, modal.indexOf('</Modal>'))) && /KeyboardAvoidingView/.test(modal),
+        'reflection box scrolls above the keyboard so Save can be reached');
+    ok(!/Select a Theme|themeChip/.test(src), 'reflection has no theme chips');
+    ok(/goToNextFromReflection/.test(modal), 'reflection box offers Next Surah');
+});
+
 print(failures ? `\n${failures} of ${checks} Quran audio check(s) FAILED\n` : `\nAll ${checks} Quran audio checks passed\n`);
 process.exit(failures ? 1 : 0);

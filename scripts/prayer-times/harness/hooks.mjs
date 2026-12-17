@@ -23,3 +23,13 @@ export async function resolve(specifier, context, next) {
     }
     return next(specifier, context);
 }
+
+// Metro lets app code `import data from './x.json'`; Node needs an import
+// attribute for that, so serve JSON files under src/ as plain ES modules.
+export async function load(url, context, next) {
+    if (url.startsWith('file:') && url.includes('/src/') && url.endsWith('.json')) {
+        const { readFileSync } = await import('node:fs');
+        return { format: 'module', source: `export default ${readFileSync(fileURLToPath(url), 'utf8')};`, shortCircuit: true };
+    }
+    return next(url, context);
+}

@@ -2,7 +2,7 @@
   "expo": {
     "name": "AJR",
     "slug": "AJR",
-    "version": "1.0.6",
+    "version": "1.0.7",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -12,7 +12,7 @@
     },
     "ios": {
       "supportsTablet": false,
-      "buildNumber": "30",
+      "buildNumber": "32",
       "bundleIdentifier": "com.my.AJR",
       "appleTeamId": "PC29FS8HQP",
       "googleServicesFile": "./GoogleService-Info.plist",
@@ -32,7 +32,7 @@
     },
     "scheme": "ajr",
     "android": {
-      "versionCode": 5,
+      "versionCode": 7,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
@@ -77,6 +77,7 @@
       "@bacons/apple-targets",
       "@react-native-firebase/messaging",
       "./plugins/android-widgets",
+      "./plugins/android-optional-features",
       "./plugins/ios-xcodeproj-compat"
     ]
   }

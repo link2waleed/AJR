@@ -18,7 +18,15 @@ const IMAGES = {
     journal: require('../../../assets/images/journal-C.png'),
 };
 
+// My AJR Insights (recap): no illustrated icon yet, so a matching tinted glyph
+const RecapIcon = (
+    <View style={{ flex: 1, backgroundColor: '#D9E6DC', alignItems: 'center', justifyContent: 'center' }}>
+        <MaterialCommunityIcons name="chart-box-outline" size={20} color="#6F8A75" />
+    </View>
+);
+
 const MENU_ITEMS = [
+    { id: 'recap', title: 'My AJR Insights', icon: RecapIcon },
     { id: 'quran', title: 'Quran', icon: IMAGES.quran },
     { id: 'dhikr', title: 'Dhikr Counter', icon: IMAGES.dhikr },
     { id: 'qibla', title: 'Qibla Finder', icon: IMAGES.qibla },
@@ -46,6 +54,8 @@ const MyClubScreen = ({ navigation }) => {
             navigation.navigate('QiblaFinder');
         } else if (id === 'prayer') {
             navigation.navigate('PrayerTimes');
+        } else if (id === 'recap') {
+            navigation.navigate('MyIbadah');
         } else {
             console.log('Pressed', id);
         }

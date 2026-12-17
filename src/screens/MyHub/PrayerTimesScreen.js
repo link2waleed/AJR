@@ -6,6 +6,7 @@ import {
     TouchableOpacity,
     SafeAreaView,
     ScrollView,
+    FlatList,
     ActivityIndicator,
     Alert,
 } from 'react-native';
@@ -16,6 +17,19 @@ import PrayerTimeService from '../../services/PrayerTimeService';
 import FirebaseService from '../../services/FirebaseService';
 import StorageService from '../../services/StorageService';
 import * as Location from 'expo-location';
+
+// Day picker: from a month back to a year ahead (local calendar days).
+const FIRST_DAY_OFFSET = -30;
+const LAST_DAY_OFFSET = 365;
+const DAY_CHIP_WIDTH = 56;
+const DAY_CHIP_GAP = 8;
+const DAY_CHIP_STRIDE = DAY_CHIP_WIDTH + DAY_CHIP_GAP;
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** Local noon `offset` days from `base` (noon avoids DST-edge surprises). */
+const dayAtOffset = (base, offset) => new Date(base.getFullYear(), base.getMonth(), base.getDate() + offset, 12, 0, 0);
+const daysBetween = (from, to) => Math.round((dayAtOffset(to, 0) - dayAtOffset(from, 0)) / 86400000);
 
 const PrayerTimesScreen = ({ navigation }) => {
     const [loading, setLoading] = useState(true);
@@ -30,6 +44,42 @@ const PrayerTimesScreen = ({ navigation }) => {
     const [selectedSchool, setSelectedSchool] = useState(null);
     const schoolLoadedRef = React.useRef(false);
     const didFocusRef = React.useRef(false);
+    const loadSeqRef = React.useRef(0); // only the latest load may update the screen
+    const dayStripRef = React.useRef(null);
+
+    // Which calendar day is on screen, relative to today
+    const dayOffset = daysBetween(currentTime, selectedDate);
+    const isViewingToday = dayOffset === 0;
+    const dayStripBase = React.useMemo(() => dayAtOffset(new Date(), 0), []);
+    const dayStripItems = React.useMemo(() => {
+        const items = [];
+        for (let o = FIRST_DAY_OFFSET; o <= LAST_DAY_OFFSET; o++) items.push(dayAtOffset(dayStripBase, o));
+        return items;
+    }, [dayStripBase]);
+    const selectedStripIndex = Math.min(
+        dayStripItems.length - 1,
+        Math.max(0, daysBetween(dayStripBase, selectedDate) - FIRST_DAY_OFFSET),
+    );
+
+    const selectDay = (date) => {
+        const offset = daysBetween(dayStripBase, date);
+        if (offset < FIRST_DAY_OFFSET || offset > LAST_DAY_OFFSET) return;
+        setSelectedDate(dayAtOffset(dayStripBase, offset));
+    };
+    const shiftDay = (delta) => selectDay(dayAtOffset(selectedDate, delta));
+    const goToToday = () => selectDay(new Date());
+
+    // Keep the selected day visible in the strip
+    useEffect(() => {
+        dayStripRef.current?.scrollToIndex({ index: selectedStripIndex, animated: true, viewPosition: 0.5 });
+    }, [selectedStripIndex]);
+
+    const relativeDayLabel = () => {
+        if (dayOffset === 0) return 'Today';
+        if (dayOffset === 1) return 'Tomorrow';
+        if (dayOffset === -1) return 'Yesterday';
+        return `${WEEKDAYS[selectedDate.getDay()]}, ${selectedDate.getDate()} ${MONTHS_SHORT[selectedDate.getMonth()]}`;
+    };
 
     const getLocationForPrayerTimes = async () => {
         if (location?.latitude && location?.longitude) {
@@ -130,7 +180,7 @@ const PrayerTimesScreen = ({ navigation }) => {
     useEffect(() => {
         // Only reload prayer times when selected date changes (not on mount/school change)
         if (schoolLoadedRef.current && selectedDate) {
-            loadPrayerTimes(selectedDate);
+            loadPrayerTimes(selectedDate, null, { background: true, alertOnError: true });
         }
     }, [selectedDate]);
 
@@ -157,6 +207,8 @@ const PrayerTimesScreen = ({ navigation }) => {
 
     const loadPrayerTimes = async (date = new Date(), schoolOverride = null, options = {}) => {
         const isBackground = options.background === true;
+        const seq = ++loadSeqRef.current;
+        const isLatest = () => seq === loadSeqRef.current;
         if (isBackground && prayerData) {
             setRefreshing(true);
         } else {
@@ -214,6 +266,8 @@ const PrayerTimesScreen = ({ navigation }) => {
             if (!data) {
                 throw new Error('Failed to fetch prayer times from API');
             }
+            // The user moved to another day while this one was loading
+            if (!isLatest()) return;
 
             setPrayerData(data);
 
@@ -232,7 +286,7 @@ const PrayerTimesScreen = ({ navigation }) => {
         } catch (error) {
             console.error('❌ Error loading prayer times:', error);
             console.error('❌ Error details:', error.message);
-            if (!isBackground) {
+            if ((!isBackground || options.alertOnError) && isLatest()) {
                 Alert.alert(
                     'Error Loading Prayer Times',
                     `Unable to fetch prayer times. Please check your internet connection and try again.\n\nError: ${error.message}`,
@@ -389,8 +443,10 @@ const PrayerTimesScreen = ({ navigation }) => {
         if (!prayerData || !prayerData.timings || !prayerData.timings[prayerName]) return null;
 
         const time = prayerData.timings[prayerName];
-        const nextPrayer = getNextPrayerInfo();
+        // Countdown / highlight and completion ticks only make sense for today
+        const nextPrayer = isViewingToday ? getNextPrayerInfo() : null;
         const isNextPrayer = nextPrayer && nextPrayer.name === prayerName;
+        const showCheckbox = prayersSelected && isViewingToday;
         const notificationEnabled = notificationStates[prayerName];
         const isCompleted = completedPrayers ? completedPrayers[prayerName] : false;
         const isSunrise = prayerName === 'Sunrise';
@@ -399,7 +455,7 @@ const PrayerTimesScreen = ({ navigation }) => {
             <View key={prayerName} style={styles.prayerRow}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                     {/* Prayer Completion Checkbox */}
-                    {prayersSelected && !isSunrise && (
+                    {showCheckbox && !isSunrise && (
                         <TouchableOpacity
                             style={[
                                 styles.checkboxBase,
@@ -411,7 +467,7 @@ const PrayerTimesScreen = ({ navigation }) => {
                         </TouchableOpacity>
                     )}
 
-                    <View style={[styles.prayerNameContainer, (!prayersSelected || isSunrise) && { marginLeft: 0 }]}>
+                    <View style={[styles.prayerNameContainer, (!showCheckbox || isSunrise) && { marginLeft: 0 }]}>
                         <Text style={[
                             styles.prayerName,
                             isNextPrayer && styles.nextPrayerName
@@ -504,10 +560,19 @@ const PrayerTimesScreen = ({ navigation }) => {
                             </View>
                         )}
 
-                        {/* Date Display */}
+                        {/* Date Display with day navigation */}
                         {prayerData && (
                             <View style={styles.dateContainer}>
+                                <TouchableOpacity
+                                    style={styles.dayArrow}
+                                    onPress={() => shiftDay(-1)}
+                                    disabled={dayOffset <= FIRST_DAY_OFFSET}
+                                    accessibilityLabel="Previous day"
+                                >
+                                    <Ionicons name="chevron-back" size={22} color={dayOffset <= FIRST_DAY_OFFSET ? colors.text.grey : colors.primary.darkSage} />
+                                </TouchableOpacity>
                                 <View style={styles.dateTextContainer}>
+                                    <Text style={styles.dayLabel}>{relativeDayLabel()}</Text>
                                     <Text style={styles.dateGregorian}>
                                         {prayerData.gregorianDate || selectedDate.toLocaleDateString('en-GB', {
                                             day: 'numeric',
@@ -523,8 +588,58 @@ const PrayerTimesScreen = ({ navigation }) => {
                                             {prayerData.method.label}
                                         </Text>
                                     ) : null}
+                                    {!isViewingToday && (
+                                        <TouchableOpacity style={styles.todayPill} onPress={goToToday}>
+                                            <Text style={styles.todayPillText}>Back to today</Text>
+                                        </TouchableOpacity>
+                                    )}
                                 </View>
+                                <TouchableOpacity
+                                    style={styles.dayArrow}
+                                    onPress={() => shiftDay(1)}
+                                    disabled={dayOffset >= LAST_DAY_OFFSET}
+                                    accessibilityLabel="Next day"
+                                >
+                                    <Ionicons name="chevron-forward" size={22} color={dayOffset >= LAST_DAY_OFFSET ? colors.text.grey : colors.primary.darkSage} />
+                                </TouchableOpacity>
                             </View>
+                        )}
+
+                        {/* Scrollable day strip */}
+                        {prayerData && (
+                            <FlatList
+                                ref={dayStripRef}
+                                horizontal
+                                data={dayStripItems}
+                                keyExtractor={(d) => d.toDateString()}
+                                showsHorizontalScrollIndicator={false}
+                                style={styles.dayStrip}
+                                contentContainerStyle={styles.dayStripContent}
+                                initialScrollIndex={Math.max(0, selectedStripIndex - 2)}
+                                getItemLayout={(_, index) => ({ length: DAY_CHIP_STRIDE, offset: DAY_CHIP_STRIDE * index, index })}
+                                onScrollToIndexFailed={() => { }}
+                                renderItem={({ item }) => {
+                                    const isSelected = item.toDateString() === selectedDate.toDateString();
+                                    const isToday = item.toDateString() === currentTime.toDateString();
+                                    return (
+                                        <TouchableOpacity
+                                            style={[styles.dayChip, isSelected && styles.dayChipSelected]}
+                                            onPress={() => selectDay(item)}
+                                            accessibilityLabel={item.toDateString()}
+                                        >
+                                            <Text maxFontSizeMultiplier={1} style={[styles.dayChipWeekday, isSelected && styles.dayChipTextSelected]}>
+                                                {isToday ? 'Today' : WEEKDAYS[item.getDay()]}
+                                            </Text>
+                                            <Text maxFontSizeMultiplier={1} style={[styles.dayChipNumber, isSelected && styles.dayChipTextSelected]}>
+                                                {item.getDate()}
+                                            </Text>
+                                            <Text maxFontSizeMultiplier={1} style={[styles.dayChipMonth, isSelected && styles.dayChipTextSelected]}>
+                                                {MONTHS_SHORT[item.getMonth()]}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                }}
+                            />
                         )}
 
 
@@ -535,7 +650,7 @@ const PrayerTimesScreen = ({ navigation }) => {
                         </Text> */}
 
                         <View style={styles.prayerTimesCard}>
-                            {prayersSelected && <Text style={styles.markCompletedText}>Mark prayers as completed</Text>}
+                            {prayersSelected && isViewingToday && <Text style={styles.markCompletedText}>Mark prayers as completed</Text>}
                             {renderPrayerRow('Fajr')}
                             {renderPrayerRow('Sunrise')}
                             {renderPrayerRow('Dhuhr', 'Dhuhr')}
@@ -661,14 +776,73 @@ const styles = StyleSheet.create({
     dateContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'center',
+        justifyContent: 'space-between',
         backgroundColor: 'rgba(255, 255, 255, 0.5)',
         borderRadius: borderRadius.lg,
         padding: spacing.md,
-        marginBottom: spacing.xl,
+        marginBottom: spacing.sm,
     },
     dateTextContainer: {
         alignItems: 'center',
+        flex: 1,
+        flexShrink: 1,
+    },
+    dayArrow: {
+        padding: spacing.xs,
+    },
+    dayLabel: {
+        fontSize: typography.fontSize.sm,
+        fontWeight: typography.fontWeight.semibold,
+        color: colors.primary.darkSage,
+        marginBottom: 2,
+        flexShrink: 1,
+    },
+    todayPill: {
+        marginTop: spacing.xs,
+        paddingHorizontal: spacing.sm,
+        paddingVertical: 4,
+        borderRadius: 12,
+        backgroundColor: 'rgba(122, 158, 127, 0.15)',
+    },
+    todayPillText: {
+        fontSize: typography.fontSize.sm,
+        color: colors.primary.darkSage,
+        fontWeight: typography.fontWeight.semibold,
+        flexShrink: 1,
+    },
+    dayStrip: {
+        marginBottom: spacing.lg,
+        flexGrow: 0,
+    },
+    dayStripContent: {
+        paddingVertical: 2,
+    },
+    dayChip: {
+        width: DAY_CHIP_WIDTH,
+        marginRight: DAY_CHIP_GAP,
+        paddingVertical: spacing.xs,
+        borderRadius: borderRadius.md,
+        alignItems: 'center',
+        backgroundColor: 'rgba(255, 255, 255, 0.5)',
+    },
+    dayChipSelected: {
+        backgroundColor: colors.primary.darkSage,
+    },
+    dayChipWeekday: {
+        fontSize: 11,
+        color: colors.text.grey,
+    },
+    dayChipNumber: {
+        fontSize: 18,
+        fontWeight: typography.fontWeight.bold,
+        color: colors.text.black,
+    },
+    dayChipMonth: {
+        fontSize: 11,
+        color: colors.text.grey,
+    },
+    dayChipTextSelected: {
+        color: '#FFFFFF',
     },
     dateGregorian: {
         fontSize: typography.fontSize.md,

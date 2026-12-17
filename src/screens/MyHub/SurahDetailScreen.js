@@ -1,9 +1,10 @@
 import React, { useState, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView, ActivityIndicator, FlatList, Modal, ToastAndroid, Platform, TextInput, Image, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView, ActivityIndicator, FlatList, Modal, ToastAndroid, Platform, TextInput, Image, useWindowDimensions, KeyboardAvoidingView } from 'react-native';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import HomeGradient from '../../components/HomeGradient';
 import { colors, spacing, borderRadius, typography } from '../../theme';
 import { SURAHS } from '../../data/surahData';
@@ -71,8 +72,10 @@ const SurahDetailScreen = ({ navigation, route }) => {
 
     // Reflection Modal State
     const [reflectionModalVisible, setReflectionModalVisible] = useState(false);
-    const [selectedTheme, setSelectedTheme] = useState('Gratitude');
     const [reflectionText, setReflectionText] = useState('');
+    const [isSavingReflection, setIsSavingReflection] = useState(false);
+    const isLastOfQuran = isJuzMode ? targetId >= 30 : targetId >= 114;
+    const nextLabel = isJuzMode ? 'Next Juz' : 'Next Surah';
 
     const openReflectionModal = () => {
         setReflectionModalVisible(true);
@@ -81,7 +84,6 @@ const SurahDetailScreen = ({ navigation, route }) => {
     const closeReflectionModal = () => {
         setReflectionModalVisible(false);
         setReflectionText('');
-        setSelectedTheme('Gratitude');
     };
 
     const saveReflection = async () => {
@@ -93,6 +95,8 @@ const SurahDetailScreen = ({ navigation, route }) => {
             }
             return;
         }
+        if (isSavingReflection) return;
+        setIsSavingReflection(true);
 
         try {
             // Create description based on context (Surah or Juz)
@@ -103,7 +107,7 @@ const SurahDetailScreen = ({ navigation, route }) => {
             // Save as journal entry
             await FirebaseService.saveJournalEntry({
                 mode: 'Quran Reflection',
-                themeTitle: selectedTheme,
+                themeTitle: 'Quran', // listed as "Quran Reflection" in the journal
                 themeDescription: description,
                 content: reflectionText.trim()
             });
@@ -122,6 +126,8 @@ const SurahDetailScreen = ({ navigation, route }) => {
             } else {
                 Alert.alert('Error', 'Failed to save reflection. Please try again.');
             }
+        } finally {
+            setIsSavingReflection(false);
         }
     };
 
@@ -336,6 +342,18 @@ const SurahDetailScreen = ({ navigation, route }) => {
         });
     }, [activeTab, initialAyahNumber, initialAyahSurahNumber, surahDetails, isJumpDone, initialTargetIndex]);
 
+    // Keep the screen on while recitation plays, so following along without
+    // touching the phone doesn't lock it after the auto-lock delay.
+    React.useEffect(() => {
+        const tag = 'quran-recitation';
+        if (isPlaying) {
+            activateKeepAwakeAsync(tag).catch(() => { });
+        } else {
+            deactivateKeepAwake(tag).catch(() => { });
+        }
+        return () => { deactivateKeepAwake(tag).catch(() => { }); };
+    }, [isPlaying]);
+
     // Start timer only after saved time is loaded
     React.useEffect(() => {
         if (isLoaded) {
@@ -476,7 +494,16 @@ const SurahDetailScreen = ({ navigation, route }) => {
 
     const goToBeginning = () => {
         // Scroll to top of the page
-        scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+        if (activeTab === 'Translation') {
+            translationListRef.current?.scrollToOffset({ offset: 0, animated: true });
+        } else {
+            scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+        }
+    };
+
+    const goToNextFromReflection = () => {
+        closeReflectionModal();
+        goToNext();
     };
 
 
@@ -768,13 +795,28 @@ const SurahDetailScreen = ({ navigation, route }) => {
                                 ListFooterComponent={
                                     <View style={{ paddingTop: 20 }}>
                                         {(!initialAyahNumber || isJumpDone) && (
-                                            <TouchableOpacity
-                                                style={styles.continueReadingMainBtn}
-                                                onPress={openReflectionModal}
-                                            >
-                                                <Text style={styles.continueReadingMainBtnText}>Complete Reading</Text>
-                                                <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
-                                            </TouchableOpacity>
+                                            <>
+                                                <View style={styles.readingNavButtons}>
+                                                    <TouchableOpacity style={styles.readingNavBtn} onPress={goToBeginning}>
+                                                        <Text style={styles.readingNavBtnText}>
+                                                            {isJuzMode ? 'Beginning of Juz' : 'Beginning of Surah'}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                    {!isLastOfQuran && (
+                                                        <TouchableOpacity style={styles.readingNavBtn} onPress={goToNext}>
+                                                            <Text style={styles.readingNavBtnText}>{nextLabel} </Text>
+                                                            <Ionicons name="chevron-forward" size={16} color={colors.text.grey} />
+                                                        </TouchableOpacity>
+                                                    )}
+                                                </View>
+                                                <TouchableOpacity
+                                                    style={styles.continueReadingMainBtn}
+                                                    onPress={openReflectionModal}
+                                                >
+                                                    <Text style={styles.continueReadingMainBtnText}>Complete Reading</Text>
+                                                    <Ionicons name="checkmark-circle" size={20} color="#FFFFFF" />
+                                                </TouchableOpacity>
+                                            </>
                                         )}
                                     </View>
                                 }
@@ -862,9 +904,11 @@ const SurahDetailScreen = ({ navigation, route }) => {
                                                         resumeSequential();
                                                     }
                                                 } else {
-                                                    // Start sequential playback from displayed ayahs
-                                                    const ayahsToPlay = surahDetails.ayahs.slice(0, displayedReadingAyahsCount);
-                                                    playSequential(ayahsToPlay, 0);
+                                                    // Play the whole surah/juz. (Only the ayahs drawn so far used to be
+                                                    // queued, so recitation stopped after ~10 ayahs / ~2 min unless
+                                                    // the reader scrolled.) Draw all of them so the text keeps up.
+                                                    setDisplayedReadingAyahsCount(surahDetails.ayahs.length);
+                                                    playSequential(surahDetails.ayahs, 0);
                                                 }
                                             }}
                                         >
@@ -896,15 +940,15 @@ const SurahDetailScreen = ({ navigation, route }) => {
                                                         {isJuzMode ? 'Beginning of Juz' : 'Beginning of Surah'}
                                                     </Text>
                                                 </TouchableOpacity>
-                                                <TouchableOpacity
-                                                    style={styles.readingNavBtn}
-                                                    onPress={goToNext}
-                                                >
-                                                    <Text style={styles.readingNavBtnText}>
-                                                        {isJuzMode ? 'Next Juz ' : 'Next Surah '}
-                                                    </Text>
-                                                    <Ionicons name="chevron-forward" size={16} color={colors.text.grey} />
-                                                </TouchableOpacity>
+                                                {!isLastOfQuran && (
+                                                    <TouchableOpacity
+                                                        style={styles.readingNavBtn}
+                                                        onPress={goToNext}
+                                                    >
+                                                        <Text style={styles.readingNavBtnText}>{nextLabel} </Text>
+                                                        <Ionicons name="chevron-forward" size={16} color={colors.text.grey} />
+                                                    </TouchableOpacity>
+                                                )}
                                             </View>
 
                                             {/* Complete Reading Button */}
@@ -1053,62 +1097,62 @@ const SurahDetailScreen = ({ navigation, route }) => {
                         animationType="fade"
                         onRequestClose={closeReflectionModal}
                     >
-                        <View style={styles.modalOverlay}>
-                            <View style={styles.reflectionModalContainer}>
-                                <TouchableOpacity
-                                    style={styles.closeReflectionModalBtn}
-                                    onPress={closeReflectionModal}
-                                >
-                                    <Ionicons name="close" size={24} color={colors.text.grey} />
-                                </TouchableOpacity>
-                                <View style={styles.reflectionDashedBorder}>
-                                    <Text style={styles.reflectionCompleteTitle}>Reading Complete!</Text>
-                                    <Text style={styles.reflectionSubtitle}>Reflect on your spiritual journey</Text>
-
-                                    <View style={styles.reflectionSection}>
-                                        <Text style={styles.reflectionSectionLabel}>Select a Theme</Text>
-                                        <View style={styles.themeChipsContainer}>
-                                            {['Gratitude', 'Patience', 'Wisdom'].map(theme => (
-                                                <TouchableOpacity
-                                                    key={theme}
-                                                    style={[
-                                                        styles.themeChip,
-                                                        selectedTheme === theme && styles.themeChipActive
-                                                    ]}
-                                                    onPress={() => setSelectedTheme(theme)}
-                                                >
-                                                    <Text style={[
-                                                        styles.themeChipText,
-                                                        selectedTheme === theme && styles.themeChipTextActive
-                                                    ]}>{theme}</Text>
-                                                </TouchableOpacity>
-                                            ))}
-                                        </View>
-                                    </View>
-
-                                    <View style={styles.reflectionSection}>
-                                        <Text style={styles.reflectionSectionLabel}>Your Reflection</Text>
-                                        <TextInput
-                                            style={styles.reflectionInput}
-                                            placeholder="Write Something...."
-                                            placeholderTextColor={colors.text.grey}
-                                            multiline
-                                            value={reflectionText}
-                                            onChangeText={setReflectionText}
-                                            textAlignVertical="top"
-                                        />
-                                    </View>
-
+                        <KeyboardAvoidingView
+                            style={styles.modalOverlay}
+                            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                        >
+                            <ScrollView
+                                style={styles.reflectionScroll}
+                                contentContainerStyle={styles.reflectionScrollContent}
+                                keyboardShouldPersistTaps="handled"
+                                showsVerticalScrollIndicator={false}
+                            >
+                                <View style={styles.reflectionModalContainer}>
                                     <TouchableOpacity
-                                        style={styles.saveReflectionBtn}
-                                        onPress={saveReflection}
+                                        style={styles.closeReflectionModalBtn}
+                                        onPress={closeReflectionModal}
                                     >
-                                        <Text style={styles.saveReflectionBtnText}>Save Reflection</Text>
-                                        <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+                                        <Ionicons name="close" size={24} color={colors.text.grey} />
                                     </TouchableOpacity>
+                                    <View style={styles.reflectionDashedBorder}>
+                                        <Text style={styles.reflectionCompleteTitle}>Reading Complete!</Text>
+                                        <Text style={styles.reflectionSubtitle}>Reflect on your spiritual journey</Text>
+
+                                        <View style={styles.reflectionSection}>
+                                            <Text style={styles.reflectionSectionLabel}>Your Reflection</Text>
+                                            <TextInput
+                                                style={styles.reflectionInput}
+                                                placeholder="Write Something...."
+                                                placeholderTextColor={colors.text.grey}
+                                                multiline
+                                                value={reflectionText}
+                                                onChangeText={setReflectionText}
+                                                textAlignVertical="top"
+                                            />
+                                        </View>
+
+                                        <TouchableOpacity
+                                            style={[styles.saveReflectionBtn, isSavingReflection && { opacity: 0.6 }]}
+                                            onPress={saveReflection}
+                                            disabled={isSavingReflection}
+                                        >
+                                            <Text style={styles.saveReflectionBtnText}>Save Reflection</Text>
+                                            <Ionicons name="arrow-forward" size={18} color="#FFFFFF" />
+                                        </TouchableOpacity>
+
+                                        {!isLastOfQuran && (
+                                            <TouchableOpacity
+                                                style={styles.reflectionNextBtn}
+                                                onPress={goToNextFromReflection}
+                                            >
+                                                <Text style={styles.reflectionNextBtnText}>{nextLabel}</Text>
+                                                <Ionicons name="chevron-forward" size={16} color={colors.primary.darkSage} />
+                                            </TouchableOpacity>
+                                        )}
+                                    </View>
                                 </View>
-                            </View>
-                        </View>
+                            </ScrollView>
+                        </KeyboardAvoidingView>
                     </Modal>
 
                 </View>
@@ -1692,30 +1736,6 @@ const styles = StyleSheet.create({
         color: colors.text.black,
         marginBottom: 12,
     },
-    themeChipsContainer: {
-        flexDirection: 'row',
-        gap: 10,
-    },
-    themeChip: {
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderRadius: 10,
-        backgroundColor: '#F5F5F5',
-        borderWidth: 1,
-        borderColor: '#E0E0E0',
-    },
-    themeChipActive: {
-        backgroundColor: '#7A9181',
-        borderColor: '#7A9181',
-    },
-    themeChipText: {
-        fontSize: 14,
-        color: colors.text.grey,
-    },
-    themeChipTextActive: {
-        color: '#FFFFFF',
-        fontWeight: '600',
-    },
     reflectionInput: {
         backgroundColor: '#F9F9F9',
         borderRadius: 12,
@@ -1740,6 +1760,29 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: 'bold',
         flexShrink: 1, // wrap instead of overflowing with large system text
+    },
+    reflectionScroll: {
+        width: '100%',
+    },
+    reflectionScrollContent: {
+        flexGrow: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingVertical: 24,
+    },
+    reflectionNextBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginTop: 14,
+        paddingVertical: 6,
+        gap: 4,
+    },
+    reflectionNextBtnText: {
+        color: colors.primary.darkSage,
+        fontSize: 15,
+        fontWeight: '600',
+        flexShrink: 1,
     },
     closeReflectionModalBtn: {
         position: 'absolute',

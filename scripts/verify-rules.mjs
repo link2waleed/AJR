@@ -110,6 +110,17 @@ expect(await request(OTHER, 'DELETE', PUSH), false, 'cannot delete someone else\
 expect(await request(OTHER, 'PATCH', `users/${OWNER}/private/other`, tokensDoc('x')), false, 'cannot create other documents in someone else\'s private folder');
 expect(await request(OTHER, 'GET', `users/${OWNER}`), true, 'can still read the public profile used for circle stats (tokens are no longer there)');
 
+console.log('\nDaily records used by the My Ibadah recap\n');
+{
+    const RINGS = `users/${OWNER}/daily-rings/2026-12-15`;
+    const ringsDoc = { fields: { prayers: { booleanValue: true } } };
+    expect(await request(OWNER, 'PATCH', RINGS, ringsDoc), true, 'owner can save the rings they ticked today');
+    expect(await request(OWNER, 'GET', RINGS), true, 'owner can read their ticked rings');
+    expect(await request(OTHER, 'GET', RINGS), false, 'another user cannot read someone else\'s ticked rings');
+    expect(await request(OTHER, 'PATCH', RINGS, ringsDoc), false, 'another user cannot change someone else\'s ticked rings');
+    expect(await request(OTHER, 'GET', `users/${OWNER}/daily-prayers/2026-12-15`), false, 'another user cannot read someone else\'s prayer log');
+}
+
 console.log('\nSigned out\n');
 expect(await request(null, 'GET', PUSH), false, 'signed-out visitor cannot read push tokens');
 expect(await request(null, 'PATCH', PUSH, tokensDoc('x')), false, 'signed-out visitor cannot write push tokens');

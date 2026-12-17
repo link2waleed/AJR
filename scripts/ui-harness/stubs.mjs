@@ -143,4 +143,52 @@ export const FirebaseService = {
         if (firebaseUser.offline) throw new Error('unavailable');
         return firebaseUser.doc;
     },
+    getOnboardingInfo: async () => firebaseUser.onboarding || null,
+};
+
+// ── @react-native-firebase/firestore ───────────────────────────────────────
+// An in-memory store with live listeners: enough for collection/doc paths,
+// documentId() range queries, get() and onSnapshot().
+
+export const firestoreDb = { docs: new Map(), listeners: new Set(), reads: 0 };
+const DOCUMENT_ID = { documentId: true };
+const parentOf = (path) => path.slice(0, path.lastIndexOf('/'));
+const idOf = (path) => path.slice(path.lastIndexOf('/') + 1);
+const snapshotOf = (q) => {
+    const docs = [...firestoreDb.docs.entries()]
+        .filter(([path]) => parentOf(path) === q.path && q.filters.every(([op, v]) => (op === '>=' ? idOf(path) >= v : idOf(path) <= v)))
+        .sort(([a], [b]) => (a < b ? -1 : 1))
+        .map(([path, data]) => ({ id: idOf(path), exists: true, data: () => ({ ...data }) }));
+    return { docs, size: docs.length, empty: !docs.length };
+};
+const query = (path, filters = []) => ({
+    path,
+    filters,
+    where(field, op, value) {
+        if (field !== DOCUMENT_ID) throw new Error('fake firestore: only documentId() filters');
+        return query(path, [...filters, [op, value]]);
+    },
+    doc: (id) => docRef(`${path}/${id}`),
+    get: async () => { firestoreDb.reads++; return snapshotOf({ path, filters }); },
+    onSnapshot(next, error) {
+        const l = { q: { path, filters }, next, error };
+        firestoreDb.listeners.add(l);
+        firestoreDb.reads++;
+        queueMicrotask(() => { if (firestoreDb.listeners.has(l)) next(snapshotOf(l.q)); });
+        return () => firestoreDb.listeners.delete(l);
+    },
+});
+const docRef = (path) => ({ path, collection: (name) => query(`${path}/${name}`) });
+const firestoreInstance = { collection: (name) => query(name) };
+export const firestore = () => firestoreInstance;
+export const documentId = () => DOCUMENT_ID;
+/** Write (merge) a document and notify live listeners of its collection, like a local Firestore write. */
+export const setFirestoreDoc = async (path, data) => {
+    firestoreDb.docs.set(path, { ...(firestoreDb.docs.get(path) || {}), ...data });
+    for (const l of [...firestoreDb.listeners]) if (l.q.path === parentOf(path)) l.next(snapshotOf(l.q));
+    await new Promise((r) => setTimeout(r, 0));
+};
+/** Make every live listener fail (e.g. permission denied). */
+export const failFirestoreListeners = (error) => {
+    for (const l of [...firestoreDb.listeners]) l.error?.(error);
 };

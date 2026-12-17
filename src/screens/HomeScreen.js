@@ -29,7 +29,7 @@ import PrayerTimeService from '../services/PrayerTimeService';
 import StorageService from '../services/StorageService';
 import WidgetService from '../services/WidgetService';
 import NotificationService from '../services/NotificationService';
-import hadithsData from '../data/UpdatedHadits.json';
+import { getHadithOfTheDay } from '../services/hadithOfTheDay';
 import AJRRings from '../components/AJRRings';
 import { Audio } from 'expo-av';
 import whiteClock from '../../assets/images/white-clock.png';
@@ -766,26 +766,8 @@ const HomeScreen = ({ navigation }) => {
      */
     const getDuaOfTheDay = async () => {
         try {
-            const today = new Date();
-            // Use canonical local date key format
-            const dateString = FirebaseService.getLocalDateKey(today);
-            
-            // Calculate continuous days since epoch to ensure sequential cycling
-            const [year, month, day] = dateString.split('-').map(Number);
-            const dateObj = new Date(Date.UTC(year, month - 1, day));
-            const daysSinceEpoch = Math.floor(dateObj.getTime() / 86400000);
-
-            // Filter valid hadiths that have both arabic and translation, and aren't just "Same as..."
-            const validHadiths = hadithsData.filter(item => 
-                item && 
-                item.arabic && 
-                item.translation && 
-                !item.translation.trim().toLowerCase().startsWith("same as")
-            );
-
-            // Circular loop: each day shows a different hadith sequentially
-            const hadithIndex = daysSinceEpoch % validHadiths.length;
-            const hadithItem = validHadiths[hadithIndex];
+            // Sahih al-Bukhari / Sahih Muslim, bundled; Ramadan set during Ramadan
+            const hadithItem = getHadithOfTheDay(new Date());
 
             if (hadithItem) {
                 setTodayDua({
@@ -1438,8 +1420,14 @@ const HomeScreen = ({ navigation }) => {
                 )}
             </TouchableOpacity>
 
-            {/* Next Prayer Card with Refresh Button */}
-            <View style={styles.nextPrayerCard}>
+            {/* Next Prayer Card: tap opens Prayer Times (any day); refresh button on the right */}
+            <TouchableOpacity
+                style={styles.nextPrayerCard}
+                onPress={() => navigation.navigate('PrayerTimes')}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityHint="Opens prayer times for every day"
+            >
                 <View style={styles.nextPrayerLeft}>
                     {/* <Image
                         source={whiteClock}
@@ -1471,7 +1459,8 @@ const HomeScreen = ({ navigation }) => {
                         <Ionicons name="refresh-outline" size={16} color="#FFFFFF" />
                     )}
                 </TouchableOpacity>
-            </View>
+                <Ionicons name="chevron-forward" size={18} color="#FFFFFF" style={styles.nextPrayerChevron} />
+            </TouchableOpacity>
 
 
             {/* Hadith of the Day */}
@@ -1496,6 +1485,7 @@ const HomeScreen = ({ navigation }) => {
                                         arabic: todayDua.arabic || '',
                                         english: todayDua.english || '',
                                         category: 'Hadith of the Day',
+                                        source: todayDua.source || '',
                                         id: todayDua.id
                                     });
                                     setIsDuaSaved(true);
@@ -1933,6 +1923,9 @@ const styles = StyleSheet.create({
         backgroundColor: 'rgba(255, 255, 255, 0.2)',
         alignItems: 'center',
         justifyContent: 'center',
+        marginLeft: spacing.sm,
+    },
+    nextPrayerChevron: {
         marginLeft: spacing.sm,
     },
     clockIcon: {

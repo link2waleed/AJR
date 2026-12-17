@@ -13,7 +13,7 @@
 export const GRANDFATHER_CUTOFF = new Date('2026-07-01T00:00:00Z');
 
 /** Parse Firebase Auth metadata.creationTime (ISO string, or ms as number/string). */
-const parseCreationTime = (value) => {
+export const parseCreationTime = (value) => {
     if (value === null || value === undefined || value === '') return null;
     const asNumber = typeof value === 'number' ? value : (/^\d+$/.test(String(value)) ? Number(value) : NaN);
     const date = Number.isFinite(asNumber) ? new Date(asNumber) : new Date(value);
