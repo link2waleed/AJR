@@ -2,6 +2,7 @@
  * Daily Ramadan Challenge card for a Circle (replaces the Weekly Challenge in Ramadan).
  * A Ramadan artwork header (same art as the Home banner), today's challenge from the
  * AJR list, who in the Circle has done it (live), and a button to mark it done or undo.
+ * With `onToggle`, tapping the header folds it to one line (title + done button).
  */
 import React, { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, Image } from 'react-native';
@@ -15,7 +16,7 @@ const INK = '#1E2A25';
 const MUTED = '#5E6B65';
 const initial = (name) => (String(name || '').trim()[0] || '?').toUpperCase();
 
-const RamadanChallengeCard = ({ challenge, members = [], currentUserId }) => {
+const RamadanChallengeCard = ({ challenge, members = [], currentUserId, expanded = true, onToggle }) => {
     const [completed, setCompleted] = useState(new Set());
     const [saving, setSaving] = useState(false);
     const memberIds = members.map((m) => m.userId).filter(Boolean);
@@ -54,9 +55,19 @@ const RamadanChallengeCard = ({ challenge, members = [], currentUserId }) => {
         }
     };
 
+    const Header = onToggle ? TouchableOpacity : View;
+    const headerProps = onToggle ? {
+        onPress: onToggle,
+        activeOpacity: 0.85,
+        accessibilityRole: 'button',
+        accessibilityState: { expanded },
+        accessibilityLabel: `Daily Ramadan Challenge, Day ${challenge.day} of 30`,
+        accessibilityHint: expanded ? 'Hides the challenge details' : 'Shows the challenge details',
+    } : { accessibilityRole: 'header' };
+
     return (
         <View style={styles.card}>
-            <View style={styles.header} accessibilityRole="header">
+            <Header style={styles.header} {...headerProps}>
                 <Image source={HEADER_ART} style={styles.headerArt} resizeMode="cover" />
                 <View style={styles.headerRow}>
                     <Crescent size={14} />
@@ -65,9 +76,44 @@ const RamadanChallengeCard = ({ challenge, members = [], currentUserId }) => {
                     </Text>
                 </View>
                 <Text style={styles.day} maxFontSizeMultiplier={1}>Day {challenge.day} of 30</Text>
-            </View>
+                {onToggle && (
+                    <View style={styles.chevron}>
+                        <View style={styles.chevronCircle}>
+                            <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={CREAM} />
+                        </View>
+                    </View>
+                )}
+            </Header>
 
-            <View style={styles.body}>
+            {!expanded && (
+                <View style={styles.compact}>
+                    <View style={styles.compactText}>
+                        <Text style={styles.compactTitle} numberOfLines={1}>{challenge.title}</Text>
+                        <Text style={styles.progressLabel}>{doneCount} of {total} completed today</Text>
+                    </View>
+                    <TouchableOpacity
+                        style={[styles.compactButton, isDone && styles.compactButtonDone]}
+                        onPress={toggle}
+                        disabled={saving}
+                        activeOpacity={0.85}
+                        accessibilityRole="button"
+                        accessibilityState={{ checked: isDone }}
+                        accessibilityLabel={isDone ? 'Completed today' : 'Mark as completed'}
+                        accessibilityHint={isDone ? 'Marks today’s challenge as not done' : 'Marks today’s challenge as done'}
+                    >
+                        {saving ? (
+                            <ActivityIndicator size="small" color={isDone ? DEEP_GREEN : CREAM} />
+                        ) : (
+                            <>
+                                <Ionicons name={isDone ? 'checkmark-circle' : 'ellipse-outline'} size={16} color={isDone ? GOLD : CREAM} />
+                                <Text style={isDone ? styles.compactButtonTextDone : styles.compactButtonText}>{isDone ? 'Done' : 'Mark done'}</Text>
+                            </>
+                        )}
+                    </TouchableOpacity>
+                </View>
+            )}
+
+            {expanded && <View style={styles.body}>
                 <Text style={styles.title}>{challenge.title}</Text>
                 <Ornament width={72} color={GOLD} style={styles.ornament} />
                 <Text style={styles.action}>{challenge.action}</Text>
@@ -123,7 +169,7 @@ const RamadanChallengeCard = ({ challenge, members = [], currentUserId }) => {
                         </>
                     )}
                 </TouchableOpacity>
-            </View>
+            </View>}
         </View>
     );
 };
@@ -142,6 +188,18 @@ const styles = StyleSheet.create({
     headerRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
     kicker: { color: GOLD, fontSize: 12, fontWeight: '700', letterSpacing: 1.4, textTransform: 'uppercase', flexShrink: 1 },
     day: { color: CREAM, fontFamily: 'LibreBaskerville_400Regular', fontSize: 15, marginTop: 4 },
+    chevron: { position: 'absolute', right: 14, top: 0, bottom: 0, justifyContent: 'center' },
+    chevronCircle: { width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(8, 43, 28, 0.75)', alignItems: 'center', justifyContent: 'center' },
+    compact: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingVertical: 12 },
+    compactText: { flex: 1, flexShrink: 1 },
+    compactTitle: { fontFamily: 'LibreBaskerville_400Regular', color: DEEP_GREEN, fontSize: 16, marginBottom: 2, flexShrink: 1 },
+    compactButton: {
+        flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0,
+        backgroundColor: DEEP_GREEN, borderRadius: 18, paddingVertical: 8, paddingHorizontal: 14,
+    },
+    compactButtonDone: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: GOLD },
+    compactButtonText: { color: CREAM, fontSize: 13, fontWeight: '700', flexShrink: 1 },
+    compactButtonTextDone: { color: DEEP_GREEN, fontSize: 13, fontWeight: '700', flexShrink: 1 },
     body: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 20 },
     title: { fontFamily: 'LibreBaskerville_400Regular', color: DEEP_GREEN, fontSize: 22, lineHeight: 30, textAlign: 'center', flexShrink: 1 },
     ornament: { alignSelf: 'center', marginTop: 8, marginBottom: 12 },

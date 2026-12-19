@@ -27,6 +27,7 @@ import AJRRings from '../../components/AJRRings';
 import auth from '@react-native-firebase/auth';
 import challengesData from '../../data/challanges.json';
 import RamadanChallengeCard from '../../components/seasonal/RamadanChallengeCard';
+import CollapsibleCard, { useOpenSections } from '../../components/CollapsibleCard';
 import { seasonNow, onSeasonPreviewChange } from '../../components/seasonal/seasonClock';
 import { getRamadanChallenge } from '../../services/islamicSeasons';
 import { useSubscription } from '../../context';
@@ -40,14 +41,15 @@ const horizontalPadding = isSmallDevice ? spacing.md : spacing.lg;
 
 // Stat Card Component
 const StatCard = ({ icon, value, label }) => (
-    <View style={styles.statCard}>
-        <View style={styles.statIconContainer}>
-            <Ionicons name={icon} size={20} color={colors.text.dark} />
-        </View>
-        <Text style={styles.statValue}>{value}</Text>
-        <Text style={styles.statLabel}>{label}</Text>
+    <View style={styles.statCard} accessible accessibilityLabel={`${value} ${label}`}>
+        <Ionicons name={icon} size={18} color={colors.text.dark} />
+        <Text style={styles.statValue} maxFontSizeMultiplier={1} numberOfLines={1}>{value}</Text>
+        <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{label}</Text>
     </View>
 );
+
+// Sections the person can open and close (remembered on the phone)
+const SECTION_DEFAULTS = { ramadan: true, progress: true, stats: false, encouragement: false, weekly: false, members: false };
 
 // Enable LayoutAnimation on Android
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -147,7 +149,7 @@ const CircleDetailScreen = ({ navigation, route }) => {
     const { fontScale, width: windowWidth } = useWindowDimensions();
     const [progressRowWidth, setProgressRowWidth] = useState(0);
     const ringSize = useMemo(() => {
-        const designSize = windowWidth < 375 ? 170 : 200;
+        const designSize = windowWidth < 375 ? 140 : 160;
         const minSize = Math.round(designSize * 0.75);
         if (!progressRowWidth) return designSize;
         // Widest label at the current text size (system text grows at most 1.3x)
@@ -159,6 +161,7 @@ const CircleDetailScreen = ({ navigation, route }) => {
         return Math.round(Math.max(minSize, Math.min(designSize, available)));
     }, [progressRowWidth, fontScale, windowWidth]);
     const circleId = route?.params?.circleId;
+    const [openSections, toggleSection] = useOpenSections('circle.openSections', SECTION_DEFAULTS);
 
     // State
     const [circleData, setCircleData] = useState(null);
@@ -723,7 +726,13 @@ const CircleDetailScreen = ({ navigation, route }) => {
                 {/* Daily Ramadan Challenge (in Ramadan, instead of the Weekly Challenge) */}
                 {ramadanChallenge && (
                     <View style={styles.section}>
-                        <RamadanChallengeCard challenge={ramadanChallenge} members={members} currentUserId={currentUserId} />
+                        <RamadanChallengeCard
+                            challenge={ramadanChallenge}
+                            members={members}
+                            currentUserId={currentUserId}
+                            expanded={openSections.ramadan}
+                            onToggle={() => toggleSection('ramadan')}
+                        />
                     </View>
                 )}
 
@@ -764,9 +773,12 @@ const CircleDetailScreen = ({ navigation, route }) => {
 
                 {/* AJR Rings */}
                 <View style={styles.section}>
-                    <View style={styles.progressCard}>
-                        <Text style={styles.progressSectionTitle}>Today's Group Progress</Text>
-                        <View style={styles.progressDivider} />
+                    <CollapsibleCard
+                        title="Today's Group Progress"
+                        summary={`${Math.round(circleRingAverages.overall || 0)}% complete`}
+                        expanded={openSections.progress}
+                        onToggle={() => toggleSection('progress')}
+                    >
                         <View
                             style={styles.progressContent}
                             onLayout={(e) => setProgressRowWidth(e.nativeEvent.layout.width)}
@@ -806,13 +818,19 @@ const CircleDetailScreen = ({ navigation, route }) => {
                                 />
                             </View>
                         </View>
-                    </View>
+                    </CollapsibleCard>
                 </View>
 
                 {/* Group Stats */}
                 <View style={styles.section}>
-                    <View style={styles.groupStatsCard}>
-                        <Text style={styles.sectionTitle}>Group Stats</Text>
+                    <CollapsibleCard
+                        title="Group Stats"
+                        summary={memberActivityStats
+                            ? `${memberActivityStats.prayers?.count || 0} prayed · ${memberActivityStats.quran?.count || 0} Quran · ${memberActivityStats.dhikr?.count || 0} Dhikr · ${memberActivityStats.journaling?.count || 0} Journal`
+                            : null}
+                        expanded={openSections.stats}
+                        onToggle={() => toggleSection('stats')}
+                    >
                         {memberActivityStats ? (
                             activityStatsConfig.map((config, index) => {
                                 const stat = memberActivityStats[config.key] || { count: 0, members: [] };
@@ -837,23 +855,28 @@ const CircleDetailScreen = ({ navigation, route }) => {
                         ) : (
                             <ActivityIndicator size="small" color={colors.primary.sage} style={{ paddingVertical: spacing.md }} />
                         )}
-                    </View>
+                    </CollapsibleCard>
                 </View>
 
                 {/* Encouragement Actions */}
                 {/* Encouragement Actions / Nudges */}
                 <View style={styles.section}>
-                    <View style={styles.encouragementCard}>
-                        <View style={styles.challengeHeaderRow}>
-                            <Text style={[styles.sectionTitle, styles.headerRowTitle]}>Group Encouragement</Text>
+                    <CollapsibleCard
+                        title="Group Encouragement"
+                        summary={nudges.length ? `${nudges.length} ${nudges.length === 1 ? 'nudge' : 'nudges'}` : 'No nudges yet'}
+                        expanded={openSections.encouragement}
+                        onToggle={() => toggleSection('encouragement')}
+                        action={(
                             <TouchableOpacity
-                                style={[styles.activeBadge, styles.headerRowAction]}
+                                style={styles.activeBadge}
                                 onPress={() => setShowNudgeModal(true)}
+                                accessibilityRole="button"
+                                accessibilityLabel="Send a nudge"
                             >
-                                <Text style={styles.activeBadgeText} numberOfLines={1}>+ Send Nudge</Text>
+                                <Text style={styles.activeBadgeText} numberOfLines={1}>+ Nudge</Text>
                             </TouchableOpacity>
-                        </View>
-                        <View style={styles.Divider} />
+                        )}
+                    >
 
                         {nudges.length > 0 ? (
                             <View style={styles.nudgesList}>
@@ -870,20 +893,18 @@ const CircleDetailScreen = ({ navigation, route }) => {
                         ) : (
                             <Text style={styles.noNudgesText}>No nudges yet. Be the first to encourage the group!</Text>
                         )}
-                    </View>
+                    </CollapsibleCard>
                 </View>
 
                 {/* Weekly Challenge (outside Ramadan) */}
                 {currentChallenge && !ramadanChallenge && (
                     <View style={styles.section}>
-                        <View style={styles.challengeCard}>
-                            <View style={styles.challengeHeaderRow}>
-                                <Text style={[styles.sectionTitle, styles.headerRowTitle]}>Weekly Challenge</Text>
-                                <View style={[styles.activeBadge, styles.headerRowAction]}>
-                                    <Text style={styles.activeBadgeText} numberOfLines={1}>Active</Text>
-                                </View>
-                            </View>
-                            <View style={styles.Divider} />
+                        <CollapsibleCard
+                            title="Weekly Challenge"
+                            summary={hasJoinedChallenge ? `Joined · ${currentChallenge.Title}` : currentChallenge.Title}
+                            expanded={openSections.weekly}
+                            onToggle={() => toggleSection('weekly')}
+                        >
                             <View style={styles.challengeContent}>
                                 <View style={styles.challengeHeader}>
                                     <View style={styles.challengeIconContainer}>
@@ -941,7 +962,7 @@ const CircleDetailScreen = ({ navigation, route }) => {
                                     )}
                                 </TouchableOpacity>
                             </View>
-                        </View>
+                        </CollapsibleCard>
                     </View>
                 )}
 
@@ -966,9 +987,12 @@ const CircleDetailScreen = ({ navigation, route }) => {
 
                 {/* Member List */}
                 <View style={styles.section}>
-                    <View style={styles.memberCard}>
-                        <Text style={styles.sectionTitle}>Member List</Text>
-                        <View style={styles.Divider} />
+                    <CollapsibleCard
+                        title="Member List"
+                        summary={`${members.length} ${members.length === 1 ? 'member' : 'members'}`}
+                        expanded={openSections.members}
+                        onToggle={() => toggleSection('members')}
+                    >
                         {members.map((member, index) => (
                             <MemberRow
                                 key={member.id || index}
@@ -978,7 +1002,7 @@ const CircleDetailScreen = ({ navigation, route }) => {
                                 onRemove={() => handleRemoveMember(member)}
                             />
                         ))}
-                    </View>
+                    </CollapsibleCard>
                 </View>
 
                 {/* Invite Friends Button */}
@@ -1106,31 +1130,31 @@ const styles = StyleSheet.create({
     statsRow: {
         flexDirection: 'row',
         justifyContent: 'space-between',
-        marginBottom: spacing.lg,
+        marginBottom: spacing.md,
     },
     statCard: {
         flex: 1,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: spacing.xs,
         backgroundColor: colors.primary.light,
         borderRadius: borderRadius.lg,
         borderWidth: wpx(1.5),
         borderColor: '#fff',
-        paddingVertical: spacing.md,
+        paddingVertical: spacing.sm,
         paddingHorizontal: spacing.sm,
         marginHorizontal: spacing.xxs,
-        alignItems: 'center',
-    },
-    statIconContainer: {
-        marginBottom: spacing.xs,
     },
     statValue: {
-        fontSize: rfs(20),
+        fontSize: rfs(17),
         fontWeight: typography.fontWeight.bold,
         color: colors.text.black,
     },
     statLabel: {
         fontSize: typography.fontSize.xs,
         color: colors.text.grey,
-        marginTop: hpx(2),
+        flexShrink: 1,
     },
     // Section
     section: {
@@ -1144,25 +1168,6 @@ const styles = StyleSheet.create({
         flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Progress Card
-    progressCard: {
-        backgroundColor: colors.primary.light,
-        borderRadius: borderRadius.lg,
-        borderWidth: wpx(1.5),
-        borderColor: '#fff',
-        padding: spacing.md,
-    },
-    progressSectionTitle: {
-        fontSize: rfs(18),
-        fontWeight: typography.fontWeight.semibold,
-        color: colors.text.black,
-
-    },
-    progressDivider: {
-        height: hpx(1),
-        backgroundColor: colors.border.grey,
-        marginTop: spacing.sm,
-        marginBottom: spacing.sm,
-    },
     Divider: {
         height: hpx(1),
         backgroundColor: colors.border.grey,
@@ -1205,13 +1210,6 @@ const styles = StyleSheet.create({
         color: colors.text.grey,
     },
     // Group Stats Card
-    groupStatsCard: {
-        backgroundColor: colors.primary.light,
-        borderRadius: borderRadius.xl,
-        borderWidth: wpx(1.5),
-        borderColor: '#fff',
-        padding: spacing.md,
-    },
     groupStatItem: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -1266,13 +1264,6 @@ const styles = StyleSheet.create({
         flexShrink: 1, // wrap instead of overflowing with large system text
     },
     // Encouragement Card
-    encouragementCard: {
-        backgroundColor: colors.primary.light,
-        borderRadius: borderRadius.xl,
-        borderWidth: wpx(1.5),
-        borderColor: '#fff',
-        padding: spacing.md,
-    },
     chipsContainer: {
         flexDirection: 'row',
         flexWrap: 'wrap',
@@ -1292,13 +1283,6 @@ const styles = StyleSheet.create({
         color: colors.text.dark,
     },
     // Challenge Card
-    challengeCard: {
-        backgroundColor: colors.primary.light,
-        borderRadius: borderRadius.xl,
-        borderWidth: wpx(1.5),
-        borderColor: '#fff',
-        padding: spacing.md,
-    },
     challengeHeaderRow: {
         flexDirection: 'row',
         flexWrap: 'wrap', // with large system text the action moves to its own line
