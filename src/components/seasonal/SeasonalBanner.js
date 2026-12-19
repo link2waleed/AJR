@@ -1,75 +1,64 @@
 /**
  * Home banner for Ramadan ("Ramadan Mubarak", deep green) and the two Eids
  * ("Eid Mubarak", warm cream). Which one, if any, comes from services/islamicSeasons.
+ * Backgrounds are the artwork from the AJR mock-ups (assets/images/seasonal), with
+ * the title drawn by the app so it stays sharp and readable.
  */
 import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { LeafBranch, StoneArch, Blossoms, Crescent, Ornament, GOLD, DEEP_GREEN, CREAM } from './SeasonalArt';
+import { View, Text, StyleSheet, ImageBackground } from 'react-native';
+import { Crescent, Ornament, GOLD, DEEP_GREEN, CREAM } from './SeasonalArt';
+
+const BACKGROUNDS = {
+    ramadan: require('../../../assets/images/seasonal/banner-ramadan.jpg'),
+    eid: require('../../../assets/images/seasonal/banner-eid.jpg'),
+};
+const ASPECT = 1100 / 218; // the mock-up banner's proportions
 
 const SeasonalBanner = ({ banner, style }) => {
     if (!banner) return null;
     const isRamadan = banner.id === 'ramadan';
     return (
-        <View
+        <ImageBackground
+            source={isRamadan ? BACKGROUNDS.ramadan : BACKGROUNDS.eid}
             style={[styles.wrap, style]}
+            imageStyle={styles.image}
+            resizeMode="cover"
             accessible
             accessibilityRole="header"
             accessibilityLabel={banner.title}
         >
-            <LinearGradient
-                colors={isRamadan ? ['#173D31', '#24503F', '#30594A'] : ['#F7EFE1', '#EEDFC4', '#E6D2AE']}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
-            />
-            <LeafBranch
-                width={100}
-                height={86}
-                style={styles.leaves}
-                color={isRamadan ? '#C2B27A' : '#9BAA7C'}
-                opacity={isRamadan ? 0.45 : 0.5}
-            />
-            <StoneArch
-                width={86}
-                height={102}
-                style={styles.arch}
-                tone={isRamadan ? '#D9CDB4' : '#FBF6EC'}
-                shade={isRamadan ? '#8C826C' : '#D8C7A6'}
-                opacity={isRamadan ? 0.6 : 0.9}
-            />
-            {!isRamadan && <Blossoms style={styles.blossoms} />}
             <View style={styles.content}>
-                {isRamadan && <Crescent size={22} style={styles.crescent} />}
+                {isRamadan && <Crescent size={15} style={styles.crescent} />}
                 <Text
-                    style={[styles.title, { color: isRamadan ? CREAM : DEEP_GREEN }]}
+                    style={[styles.title, isRamadan ? styles.titleRamadan : styles.titleEid]}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                     maxFontSizeMultiplier={1}
                 >
                     {banner.title}
                 </Text>
-                <Ornament width={110} color={GOLD} style={styles.ornament} />
+                <Ornament width={isRamadan ? 92 : 104} color={GOLD} style={styles.ornament} />
             </View>
-        </View>
+        </ImageBackground>
     );
 };
 
 const styles = StyleSheet.create({
     wrap: {
-        height: 112,
-        borderRadius: 22,
+        width: '100%',
+        aspectRatio: ASPECT,
+        borderRadius: 18,
         overflow: 'hidden',
         marginBottom: 16,
         justifyContent: 'center',
     },
-    leaves: { position: 'absolute', left: -6, top: -4 },
-    arch: { position: 'absolute', right: -10, bottom: -6 },
-    blossoms: { position: 'absolute', right: 6, bottom: 0 },
-    content: { alignItems: 'center', paddingHorizontal: 70 },
-    crescent: { marginBottom: 2 },
-    title: { fontFamily: 'LibreBaskerville_400Regular', fontSize: 27, letterSpacing: 0.3, flexShrink: 1 },
-    ornament: { marginTop: 8 },
+    image: { borderRadius: 18 },
+    content: { alignItems: 'center', paddingHorizontal: '22%' },
+    crescent: { marginBottom: 1 },
+    title: { fontFamily: 'LibreBaskerville_400Regular', letterSpacing: 0.2, flexShrink: 1 },
+    titleRamadan: { color: CREAM, fontSize: 22 },
+    titleEid: { color: DEEP_GREEN, fontSize: 27 },
+    ornament: { marginTop: 5 },
 });
 
 export default SeasonalBanner;

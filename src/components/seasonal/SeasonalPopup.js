@@ -5,11 +5,29 @@
  *  - 'white-days'       (the 12th of a month): fast the 13th, 14th and 15th
  * Which one is due, and whether it has been seen, is decided by the caller.
  */
-import React from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet, ScrollView, Linking } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import React, { useState } from 'react';
+import { Modal, View, Text, TouchableOpacity, StyleSheet, ScrollView, Linking, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { LeafBranch, StoneArch, Crescent, Ornament, GOLD, DEEP_GREEN, CREAM } from './SeasonalArt';
+import { Crescent, Ornament, GOLD, DEEP_GREEN, CREAM } from './SeasonalArt';
+
+// Artwork from the AJR mock-ups (leaves and arch, text removed); the card's colour
+// continues below it, so longer content still fits.
+const ART = {
+    light: { source: require('../../../assets/images/seasonal/popup-light.jpg'), aspect: 1039 / 1143, below: '#FAEDDF' },
+    dark: { source: require('../../../assets/images/seasonal/popup-dark.jpg'), aspect: 1045 / 1141, below: '#082B1C' },
+};
+
+const Card = ({ tone, children }) => {
+    const [width, setWidth] = useState(0);
+    return (
+        <View style={[styles.card, { backgroundColor: ART[tone].below }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+            {width > 0 && (
+                <Image source={ART[tone].source} style={[styles.art, { width, height: width / ART[tone].aspect }]} resizeMode="cover" />
+            )}
+            {children}
+        </View>
+    );
+};
 import { SUPPORT_AJR_URL } from './seasonalLinks';
 
 const SERIF_BOLD = 'LibreBaskerville_700Bold';
@@ -28,22 +46,8 @@ const CloseButton = ({ onPress, color }) => (
     </TouchableOpacity>
 );
 
-const Light = ({ children }) => (
-    <View style={styles.card}>
-        <LinearGradient colors={['#FBF4E8', '#F3E5CC', '#EEDCBF']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-        <LeafBranch style={styles.leaves} width={170} height={150} color="#8F9E6C" opacity={0.35} />
-        <StoneArch style={styles.arch} width={120} height={300} tone="#FBF6EC" shade="#DCCBAA" opacity={0.9} />
-        {children}
-    </View>
-);
-
-const Dark = ({ children }) => (
-    <View style={styles.card}>
-        <LinearGradient colors={['#123629', '#1D4636', '#2A5444']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-        <StoneArch style={styles.arch} width={120} height={300} tone="#C9BB9C" shade="#6E6754" opacity={0.75} />
-        {children}
-    </View>
-);
+const Light = ({ children }) => <Card tone="light">{children}</Card>;
+const Dark = ({ children }) => <Card tone="dark">{children}</Card>;
 
 const Heading = ({ title, color }) => (
     <View style={styles.heading}>
@@ -88,7 +92,7 @@ const LastTenNights = ({ onClose, onCreateDuaList }) => (
     <Dark>
         <CloseButton onPress={onClose} color={CREAM} />
         <ScrollView contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
-            <Heading title="The Last Ten Nights" color={CREAM} />
+            <Heading title={'The Last\nTen Nights'} color={CREAM} />
             <Text style={[styles.text, styles.onDark]}>
                 The last ten nights of Ramadan are approaching, a blessed time to turn to Allah with your duas.
             </Text>
@@ -150,8 +154,7 @@ const SeasonalPopup = ({ popup, onClose, onCreateDuaList }) => (
 const styles = StyleSheet.create({
     backdrop: { flex: 1, backgroundColor: 'rgba(18,30,25,0.55)', justifyContent: 'center', paddingHorizontal: 18, paddingVertical: 50 },
     card: { borderRadius: 30, overflow: 'hidden', maxHeight: '100%', borderWidth: 3, borderColor: 'rgba(255,255,255,0.85)' },
-    leaves: { position: 'absolute', left: -10, top: -8 },
-    arch: { position: 'absolute', right: -22, top: 0 },
+    art: { position: 'absolute', top: 0, left: 0 },
     close: { position: 'absolute', top: 16, right: 16, zIndex: 2 },
     body: { paddingHorizontal: 26, paddingTop: 36, paddingBottom: 26 },
     heading: { alignItems: 'center', marginBottom: 14 },
