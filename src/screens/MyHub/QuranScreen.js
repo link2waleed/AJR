@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView, FlatList, Image } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, SafeAreaView, FlatList, Image, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useIsFocused } from '@react-navigation/native';
@@ -7,6 +7,7 @@ import HomeGradient from '../../components/HomeGradient';
 import { colors, spacing, borderRadius, typography } from '../../theme';
 import { SURAHS } from '../../data/surahData';
 import { JUZS } from '../../data/juzData';
+import { searchSurahs, searchJuzs } from '../../services/quranSearch';
 import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
 
@@ -16,6 +17,7 @@ const QuranScreen = ({ navigation }) => {
     const [loading, setLoading] = useState(true);
     const [lastReadSurah, setLastReadSurah] = useState(null);
     const [lastReadJuz, setLastReadJuz] = useState(null);
+    const [query, setQuery] = useState('');
     const isFocused = useIsFocused();
 
     const handleBack = () => navigation.goBack();
@@ -138,13 +140,22 @@ const QuranScreen = ({ navigation }) => {
                     </View>
 
                     <FlatList
-                        data={activeTab === 'Surah' ? surahs : JUZS}
+                        data={activeTab === 'Surah' ? searchSurahs(surahs, query) : searchJuzs(JUZS, query)}
+                        keyboardShouldPersistTaps="handled"
+                        keyboardDismissMode="on-drag"
                         keyExtractor={(item) => activeTab === 'Surah' ? item.number.toString() : item.id}
                         renderItem={renderItem}
                         refreshing={loading && activeTab === 'Surah'}
                         onRefresh={fetchSurahs}
                         showsVerticalScrollIndicator={true}
                         contentContainerStyle={styles.scrollContent}
+                        ListEmptyComponent={
+                            query.trim() && !(loading && activeTab === 'Surah') ? (
+                                <Text style={styles.emptyText}>
+                                    {activeTab === 'Surah' ? 'No surah' : 'No juz'} matches “{query.trim()}”
+                                </Text>
+                            ) : null
+                        }
                         ListHeaderComponent={
                             <>
                                 {/* Continue Reading Section */}
@@ -181,6 +192,28 @@ const QuranScreen = ({ navigation }) => {
                                     >
                                         <Text style={[styles.tabText, activeTab === 'Juz' && styles.activeTabText]}>Juz</Text>
                                     </TouchableOpacity>
+                                </View>
+
+                                {/* Search: surah by name, meaning, number or Arabic; juz by number or surah */}
+                                <View style={styles.searchBox}>
+                                    <Ionicons name="search" size={18} color={colors.text.grey} />
+                                    <TextInput
+                                        style={styles.searchInput}
+                                        value={query}
+                                        onChangeText={setQuery}
+                                        placeholder={activeTab === 'Surah' ? 'Search surah, e.g. Kahf, Yaseen, 18' : 'Search juz number or surah'}
+                                        placeholderTextColor={colors.text.grey}
+                                        autoCorrect={false}
+                                        autoCapitalize="none"
+                                        returnKeyType="search"
+                                        clearButtonMode="never"
+                                        accessibilityLabel={activeTab === 'Surah' ? 'Search surahs' : 'Search juz'}
+                                    />
+                                    {query.length > 0 && (
+                                        <TouchableOpacity onPress={() => setQuery('')} accessibilityRole="button" accessibilityLabel="Clear search" hitSlop={10}>
+                                            <Ionicons name="close-circle" size={18} color={colors.text.grey} />
+                                        </TouchableOpacity>
+                                    )}
                                 </View>
                             </>
                         }
@@ -259,6 +292,30 @@ const styles = StyleSheet.create({
         fontSize: rfs(11),
         color: colors.text.grey,
         marginTop: hpx(2),
+    },
+    searchBox: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(255,255,255,0.75)',
+        borderRadius: wpx(12),
+        paddingHorizontal: spacing.md,
+        paddingVertical: hpx(10),
+        marginBottom: spacing.md,
+        gap: 8,
+    },
+    searchInput: {
+        flex: 1,
+        flexShrink: 1,
+        fontSize: typography.fontSize.md,
+        color: colors.text.black,
+        paddingVertical: 0,
+    },
+    emptyText: {
+        textAlign: 'center',
+        color: colors.text.grey,
+        fontSize: typography.fontSize.sm,
+        marginTop: spacing.lg,
+        flexShrink: 1,
     },
     tabContainer: {
         flexDirection: 'row',

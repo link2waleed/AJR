@@ -21,10 +21,11 @@
     "verify:quran-audio": "node --import ./scripts/ui-harness/register.mjs scripts/verify-quran-audio.mjs",
     "verify:premium": "node --import ./scripts/ui-harness/register.mjs scripts/verify-premium.mjs",
     "verify:hadiths": "node --experimental-detect-module --import ./scripts/prayer-times/harness/register.mjs scripts/verify-hadiths.mjs",
+    "verify:quran-search": "node --experimental-detect-module scripts/verify-quran-search.mjs",
     "verify:seasons": "node --experimental-detect-module --import ./scripts/prayer-times/harness/register.mjs scripts/verify-seasons.mjs",
     "build:hadiths": "node scripts/build-hadiths.mjs",
     "verify:recap": "node --experimental-detect-module scripts/verify-recap.mjs && node --import ./scripts/ui-harness/register.mjs scripts/verify-recap-live.mjs",
-    "verify:all": "npm run -s verify:prayer-accuracy && npm run -s verify:prayer-dst && npm run -s verify:prayer-notifications && npm run -s verify:launch && npm run -s verify:startup && npm run -s verify:premium && npm run -s verify:quran-audio && npm run -s verify:hadiths && npm run -s verify:seasons && npm run -s verify:recap && npm run -s verify:push && npm run -s verify:rules && npm run -s check:large-text"
+    "verify:all": "npm run -s verify:prayer-accuracy && npm run -s verify:prayer-dst && npm run -s verify:prayer-notifications && npm run -s verify:launch && npm run -s verify:startup && npm run -s verify:premium && npm run -s verify:quran-audio && npm run -s verify:hadiths && npm run -s verify:seasons && npm run -s verify:quran-search && npm run -s verify:recap && npm run -s verify:push && npm run -s verify:rules && npm run -s check:large-text"
   },
   "dependencies": {
     "@bacons/apple-targets": "^4.0.6",
