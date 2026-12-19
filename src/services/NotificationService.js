@@ -5,6 +5,8 @@ import { buildDayInstants, projectInstantsToDay, formatHHMM } from './prayer/tim
 import StorageService from './StorageService';
 import FirebaseService from './FirebaseService';
 import messaging from '@react-native-firebase/messaging';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { upcomingWhiteDaysReminders } from './islamicSeasons';
 
 // ─── Sound file names (must match files bundled via app.json expo-notifications plugin) ──
 // Android: file lives in android/app/src/main/res/raw/  — SoundResolver strips extension
@@ -97,8 +99,12 @@ const currentUid = () => {
     }
 };
 
-// iOS keeps at most 64 pending notifications per app; 2 are the repeating ring reminders.
-const PRAYER_NOTIFICATION_LIMIT = 62;
+// iOS keeps at most 64 pending notifications per app: 2 are the repeating ring
+// reminders and 1 is the next White Days reminder, leaving 61 for prayers.
+const PRAYER_NOTIFICATION_LIMIT = 61;
+const WHITE_DAYS_KEY = 'notifications.whiteDaysEnabled';
+const WHITE_DAYS_TYPE = 'white_days';
+const fmtShortDay = (d) => d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 
 /**
  * Is the Sunrise notification on? An explicit choice wins; until the user
@@ -471,6 +477,7 @@ const NotificationService = {
         if (this._queuedResync) return this._queuedResync;
         const job = this._enqueuePrayerJob(async () => {
             if (this._queuedResync === job) this._queuedResync = null; // started: later calls queue a fresh run
+            await this._syncWhiteDaysReminder();
             const prayerSettings = await this._loadPrayerNotificationSettings();
             if (!prayerSettings) {
                 console.log('[NOTIFICATION] No prayer notification settings known yet — keeping current schedule');
@@ -553,9 +560,69 @@ const NotificationService = {
     clearPrayerNotificationsForSignOut() {
         return this._enqueuePrayerJob(async () => {
             await this.cancelAllPrayerNotifications();
+            await this._cancelWhiteDaysReminder();
             await StorageService.clearPrayerNotificationSettings();
             return true;
         });
+    },
+
+    /** White Days reminder on/off (on unless switched off). */
+    async isWhiteDaysReminderOn() {
+        try {
+            return (await AsyncStorage.getItem(WHITE_DAYS_KEY)) !== 'off';
+        } catch (e) {
+            return true;
+        }
+    },
+
+    /** Switch the White Days reminder on or off and rebook it. */
+    async setWhiteDaysReminder(on) {
+        await AsyncStorage.setItem(WHITE_DAYS_KEY, on ? 'on' : 'off').catch(() => { });
+        return this._enqueuePrayerJob(() => this._syncWhiteDaysReminder());
+    },
+
+    async _cancelWhiteDaysReminder() {
+        try {
+            const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+            for (const n of scheduled.filter((x) => x.content?.data?.type === WHITE_DAYS_TYPE)) {
+                await Notifications.cancelScheduledNotificationAsync(n.identifier);
+            }
+        } catch (e) {
+            console.warn('[NOTIFICATION] Could not cancel the White Days reminder:', e?.message);
+        }
+    },
+
+    /**
+     * Book the next White Days reminder (7 pm the evening before the 13th; none in
+     * Ramadan or Dhul Hijjah). One at a time: it keeps 1 of iOS's 64 slots.
+     * Never asks for permission.
+     */
+    async _syncWhiteDaysReminder() {
+        try {
+            await this._cancelWhiteDaysReminder();
+            if (!(await this.isWhiteDaysReminderOn())) return false;
+            const perm = await Notifications.getPermissionsAsync();
+            if (perm.status !== 'granted') return false;
+            const next = upcomingWhiteDaysReminders(new Date(), { days: 60 })[0];
+            if (!next) return false;
+            const first = new Date(next.at.getFullYear(), next.at.getMonth(), next.at.getDate() + 1, 12);
+            const last = new Date(first.getFullYear(), first.getMonth(), first.getDate() + 2, 12);
+            const trigger = { type: Notifications.SchedulableTriggerInputTypes.DATE, date: next.at };
+            if (Platform.OS === 'android') trigger.channelId = CHANNELS.alerts.id;
+            await Notifications.scheduleNotificationAsync({
+                content: {
+                    title: '🌕 The White Days start tomorrow',
+                    body: `Fast the 13th, 14th and 15th of ${next.hijri.monthName}: ${fmtShortDay(first)} – ${fmtShortDay(last)}.`,
+                    sound: true,
+                    data: { type: WHITE_DAYS_TYPE, hijriMonth: next.hijri.month, hijriYear: next.hijri.year },
+                },
+                trigger,
+            });
+            return true;
+        } catch (e) {
+            console.warn('[NOTIFICATION] Could not book the White Days reminder:', e?.message);
+            return false;
+        }
     },
 
     /** Run prayer-notification bookings one at a time, in call order. */
@@ -598,8 +665,8 @@ const NotificationService = {
      * device for the saved location (no network), so notifications are
      * correct on DST days, when Isha falls after midnight, and when offline.
      *
-     * The soonest 62 are booked (+ the 2 repeating ring reminders = iOS's
-     * limit of 64): about 5½ days ahead with every prayer, reminder and
+     * The soonest 61 are booked (+ 2 repeating ring reminders + 1 White Days
+     * reminder = iOS's limit of 64): about 5½ days ahead with every prayer, reminder and
      * Sunrise on, up to a week with fewer.
      */
     async _bookPrayerNotifications(prayerSettings, prayerTimings, timezone = 'UTC') {

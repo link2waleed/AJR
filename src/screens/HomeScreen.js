@@ -36,6 +36,10 @@ import whiteClock from '../../assets/images/white-clock.png';
 import themeChange from '../../assets/images/theme-change.png';
 import darkBackground from '../../assets/images/dark.png';
 import SoftUpdateModal from '../update-screens/SoftUpdateModal';
+import SeasonalBanner from '../components/seasonal/SeasonalBanner';
+import SeasonalPopup from '../components/seasonal/SeasonalPopup';
+import useSeasonal from '../components/seasonal/useSeasonal';
+import { DUA_LIST_PROMPT } from '../services/islamicSeasons';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
 const isSmallDevice = screenWidth < 375;
@@ -501,6 +505,12 @@ const HomeScreen = ({ navigation }) => {
     const { isEvening, isLoading, isLocationEnabled, hasNoData, location, maghribTime, prayerData, cityName, countryName, weather, isManualPreview, refreshTheme, toggleThemePreview } = useTheme();
     const { isProUser } = useSubscription();
     const { softUpdateVisible, updateConfig, dismissSoftUpdate } = useUpdate();
+    // Ramadan / Eid banner and seasonal pop-ups (Ramadan day 1, day 19, White Days)
+    const { banner: seasonalBanner, popup: seasonalPopup, closePopup: closeSeasonalPopup } = useSeasonal({ blocked: softUpdateVisible });
+    const openDuaList = () => {
+        closeSeasonalPopup();
+        navigation.navigate('AddJournalEntry', { prompt: { title: DUA_LIST_PROMPT.title, description: DUA_LIST_PROMPT.prompt } });
+    };
 
     // Derived completion status
     // Derived completion status based on toggle
@@ -1420,6 +1430,9 @@ const HomeScreen = ({ navigation }) => {
                 )}
             </TouchableOpacity>
 
+            {/* Ramadan Mubarak / Eid Mubarak */}
+            <SeasonalBanner banner={seasonalBanner} />
+
             {/* Next Prayer Card: tap opens Prayer Times (any day); refresh button on the right */}
             <TouchableOpacity
                 style={styles.nextPrayerCard}
@@ -1744,6 +1757,7 @@ const HomeScreen = ({ navigation }) => {
                 config={updateConfig}
                 onDismiss={dismissSoftUpdate}
             />
+            <SeasonalPopup popup={seasonalPopup} onClose={closeSeasonalPopup} onCreateDuaList={openDuaList} />
         </>
     );
 };

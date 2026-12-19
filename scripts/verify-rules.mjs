@@ -121,6 +121,18 @@ console.log('\nDaily records used by the My Ibadah recap\n');
     expect(await request(OTHER, 'GET', `users/${OWNER}/daily-prayers/2026-12-15`), false, 'another user cannot read someone else\'s prayer log');
 }
 
+console.log('\nDaily Ramadan Challenge\n');
+{
+    const MINE = `ramadanChallenges/1448-05/completions/${OWNER}`;
+    const done = { fields: { userId: { stringValue: OWNER } } };
+    expect(await request(OWNER, 'PATCH', MINE, done), true, 'a member can mark today\'s challenge done');
+    expect(await request(OTHER, 'GET', MINE), true, 'other Circle members can see it (for "3 of 5 completed")');
+    expect(await request(OTHER, 'PATCH', MINE, done), false, 'nobody can mark it for someone else');
+    expect(await request(OTHER, 'DELETE', MINE), false, 'nobody can undo someone else\'s');
+    expect(await request(null, 'GET', MINE), false, 'signed-out visitors cannot see it');
+    expect(await request(OWNER, 'DELETE', MINE), true, 'a member can undo their own');
+}
+
 console.log('\nSigned out\n');
 expect(await request(null, 'GET', PUSH), false, 'signed-out visitor cannot read push tokens');
 expect(await request(null, 'PATCH', PUSH, tokensDoc('x')), false, 'signed-out visitor cannot write push tokens');

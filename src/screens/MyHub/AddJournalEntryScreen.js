@@ -5,6 +5,8 @@ import { useFocusEffect } from '@react-navigation/native';
 import HomeGradient from '../../components/HomeGradient';
 import { colors, spacing, borderRadius, typography } from '../../theme';
 import dailyThemes from '../../data/dailyThemes.json';
+import { getRamadanPrompt } from '../../services/islamicSeasons';
+import { seasonNow } from '../../components/seasonal/seasonClock';
 import FirebaseService from '../../services/FirebaseService';
 import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 
@@ -22,7 +24,9 @@ const RECENT_ENTRIES = [
     },
 ];
 
-const AddJournalEntryScreen = ({ navigation }) => {
+const AddJournalEntryScreen = ({ navigation, route }) => {
+    // A prompt passed in (e.g. the Ramadan "Create My Dua List" pop-up) replaces today's
+    const promptFromRoute = route?.params?.prompt || null;
     const [mode, setMode] = useState('Guided'); // 'Guided' or 'Free write'
     const [currentTheme, setCurrentTheme] = useState(null);
     const [entryText, setEntryText] = useState('');
@@ -59,7 +63,7 @@ const AddJournalEntryScreen = ({ navigation }) => {
                 }
             }
             setPromptsEnabled(isEnabled);
-            if (!isEnabled) {
+            if (!isEnabled && !promptFromRoute) {
                 setMode('Free write');
             }
         } catch (error) {
@@ -68,6 +72,17 @@ const AddJournalEntryScreen = ({ navigation }) => {
     };
 
     const fetchDailyTheme = async () => {
+        if (promptFromRoute) {
+            setMode('Guided');
+            setCurrentTheme(promptFromRoute);
+            return;
+        }
+        // During Ramadan: the Ramadan prompt for the day (1–30)
+        const ramadan = getRamadanPrompt(seasonNow());
+        if (ramadan) {
+            setCurrentTheme({ title: `Ramadan Day ${ramadan.day} · ${ramadan.title}`, description: ramadan.prompt });
+            return;
+        }
         try {
             const firestoreData = await FirebaseService.getUserRootData();
             // Use fallback to today if createdAt is missing

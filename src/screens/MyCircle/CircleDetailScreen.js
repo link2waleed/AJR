@@ -15,6 +15,7 @@ import {
     UIManager,
     Share,
     useWindowDimensions,
+    AppState,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,6 +26,9 @@ import * as Clipboard from 'expo-clipboard';
 import AJRRings from '../../components/AJRRings';
 import auth from '@react-native-firebase/auth';
 import challengesData from '../../data/challanges.json';
+import RamadanChallengeCard from '../../components/seasonal/RamadanChallengeCard';
+import { seasonNow, onSeasonPreviewChange } from '../../components/seasonal/seasonClock';
+import { getRamadanChallenge } from '../../services/islamicSeasons';
 import { useSubscription } from '../../context';
 import { wp, hp, fs as rfs, wpx, hpx } from '../../utils/responsive';
 // Import notification icon
@@ -190,6 +194,20 @@ const CircleDetailScreen = ({ navigation, route }) => {
     const currentChallenge = challengesData[currentChallengeWeek];
     const hasJoinedChallenge = challengeParticipants.includes(currentUserId);
     const totalMembers = members.length || 1;
+
+    // Daily Ramadan Challenge replaces the Weekly Challenge during Ramadan
+    const [ramadanChallenge, setRamadanChallenge] = useState(() => getRamadanChallenge(seasonNow()));
+    const memberIds = useMemo(() => members.map((m) => m.userId).filter(Boolean), [members]);
+    useEffect(() => {
+        const refresh = () => setRamadanChallenge((prev) => {
+            const next = getRamadanChallenge(seasonNow());
+            return prev?.key === next?.key ? prev : next;
+        });
+        const sub = AppState.addEventListener('change', (state) => { if (state === 'active') refresh(); });
+        const stopPreview = onSeasonPreviewChange(refresh);
+        const unfocus = navigation.addListener('focus', refresh);
+        return () => { sub?.remove?.(); stopPreview(); unfocus(); };
+    }, [navigation]);
     const challengeProgress = Math.round((challengeParticipants.length / totalMembers) * 100);
     const [expandedStat, setExpandedStat] = useState(null);
 
@@ -703,6 +721,13 @@ const CircleDetailScreen = ({ navigation, route }) => {
                     {/* <StatCard icon="checkmark-circle-outline" value={`${circle.progress}%`} label="Complete" /> */}
                 </View>
 
+                {/* Daily Ramadan Challenge (in Ramadan, instead of the Weekly Challenge) */}
+                {ramadanChallenge && (
+                    <View style={styles.section}>
+                        <RamadanChallengeCard challenge={ramadanChallenge} memberIds={memberIds} currentUserId={currentUserId} />
+                    </View>
+                )}
+
                 {/* Pending Requests (Creator only) */}
                 {isCreator && pendingMembers.length > 0 && (
                     <View style={styles.section}>
@@ -849,8 +874,8 @@ const CircleDetailScreen = ({ navigation, route }) => {
                     </View>
                 </View>
 
-                {/* Weekly Challenge */}
-                {currentChallenge && (
+                {/* Weekly Challenge (outside Ramadan) */}
+                {currentChallenge && !ramadanChallenge && (
                     <View style={styles.section}>
                         <View style={styles.challengeCard}>
                             <View style={styles.challengeHeaderRow}>

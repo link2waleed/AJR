@@ -55,7 +55,7 @@
  *       └── link: string
  */
 
-import firestore from '@react-native-firebase/firestore';
+import firestore, { documentId } from '@react-native-firebase/firestore';
 import auth from '@react-native-firebase/auth';
 import { AppState } from 'react-native';
 import { ensureFirebaseApp } from './FirebaseInit';
@@ -3418,6 +3418,43 @@ class FirebaseService {
      * @param {number} totalMembers - Total members in the circle
      * @returns {Object} Challenge document data
      */
+    /**
+     * Daily Ramadan Challenge: who among `memberIds` has completed day `key` ("1448-05"),
+     * live. ramadanChallenges/{key}/completions/{uid} is written by each user for
+     * themselves, so one tick counts in every Circle they're in.
+     * @returns {() => void} unsubscribe
+     */
+    static listenToRamadanChallenge(key, memberIds, onChange, onError = () => { }) {
+        const ids = [...new Set((memberIds || []).filter(Boolean))].slice(0, 30); // 'in' takes up to 30
+        if (!key || !ids.length) {
+            onChange(new Set());
+            return () => { };
+        }
+        return firestore()
+            .collection('ramadanChallenges').doc(key)
+            .collection('completions')
+            .where(documentId(), 'in', ids)
+            .onSnapshot(
+                (snap) => onChange(new Set(snap.docs.map((d) => d.id))),
+                (error) => {
+                    console.warn('FirebaseService: Ramadan challenge listener failed', error?.message);
+                    onError(error);
+                },
+            );
+    }
+
+    /** Mark today's Ramadan challenge done (or undo it) for the signed-in user. */
+    static async setRamadanChallengeDone(key, done) {
+        const user = auth().currentUser;
+        if (!user) throw new Error('No authenticated user');
+        const ref = firestore().collection('ramadanChallenges').doc(key).collection('completions').doc(user.uid);
+        if (done) {
+            await ref.set({ userId: user.uid, completedAt: firestore.FieldValue.serverTimestamp() });
+        } else {
+            await ref.delete();
+        }
+    }
+
     static async initOrGetCircleChallenge(circleId, challengeIndex, totalMembers) {
         try {
             const user = auth().currentUser;

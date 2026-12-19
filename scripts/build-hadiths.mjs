@@ -36,7 +36,16 @@ const RAMADAN_LIMIT = 150; // five Ramadans without a repeat
 const MIN_SCORE = Number(process.env.MIN_SCORE || 2); // how clearly a general hadith is everyday guidance
 
 // Hand-picked overrides after review
-const EXCLUDE = new Set([]);
+const EXCLUDE = new Set([
+    // Context a daily card can't give (Hajj rulings, battles, marriage, rulers, trade rules, naming)
+    'muslim-2934', 'bukhari-2839', 'bukhari-2971', 'bukhari-5081', 'bukhari-7222', 'muslim-3547',
+    'muslim-5686', 'muslim-3903', 'muslim-3853', 'muslim-5597', 'bukhari-3509', 'muslim-412',
+    // Only points back to "the previous hadith"
+    'muslim-2568',
+    // Same saying as one already in the list, in another translation (topic filters above catch the rest)
+    'bukhari-2373', 'bukhari-1480', 'bukhari-2055', 'bukhari-5023', 'muslim-6975', 'bukhari-246',
+    'bukhari-6189', 'muslim-5933', 'bukhari-1471',
+]);
 const INCLUDE = new Set([]);
 
 const COLLECTIONS = {
@@ -61,6 +70,9 @@ const AVOID = new RegExp([
     'life grant', 'garment', 'suckl', 'shighar', 'wasq', 'dinar', 'trader', 'fruits', '\\boath', 'land', 'cultivat', 'foodgrain',
     'intestin', 'misbeliev', 'khuza', 'luha[iy]', 'servants as', '\\bkarm\\b', 'sunrise or sunset', 'mens[ e]', 'meanses',
     'defecat', 'lavator', 'privy', 'deceased', "fara'id", '\\bwala\\b', 'stabb', 'denies his father',
+    "'azl", '\\bazl\\b', 'monthly period', 'previous hadith', 'ghazwa', "in allah's cause", 'marriage',
+    'gave a horse', 'donated a horse', 'twelve muslim rulers', 'obey him', 'listen to the ruler', 'kuniya', 'kunya',
+    'nabidh', 'its roots', 'graft', 'mosquito', 'lot\\.', 'prison',
 ].join('|'), 'i');
 // Everyday guidance the client wants on the dashboard
 const GOOD = [
@@ -111,6 +123,11 @@ const finish = (t) => {
     if (/[.!?]["')]*$/.test(ended)) return ended;
     return (ended.split('"').length - 1) % 2 ? `${ended}."` : `${ended}.`;
 };
+// The Arabic still starts with the chain of narrators ("haddathana…") when the source
+// has no quote marks around the Prophet's words; those aren't shown on the daily card
+const NARRATOR_CHAIN = /(^|\s)(حدثنا|حدثني|أخبرنا|أخبرني|اخبرنا|اخبرني)\s/;
+const hasNarratorChain = (arabic) => NARRATOR_CHAIN.test(arabic.replace(/[\u064B-\u0652\u0670\u0640]/g, ''));
+
 const tidyEnglish = (text) => finish(SPELLING.reduce((t, [re, to]) => t.replace(re, to), text)
     .replace(/\s+/g, ' ')
     .replace(/:(?=\S)/, ': ')
@@ -195,7 +212,7 @@ for (const [key, meta] of Object.entries(COLLECTIONS)) {
             if (english.length < 90 || english.length > 420) continue;
         }
         const arabic = arabicMatn(arabicFull);
-        if (!forced && arabic.length > 700) continue;
+        if (!forced && (arabic.length > 700 || hasNarratorChain(arabic))) continue;
 
         // Muslim's own numbering differs from the sequential one; skip any without it
         const number = key === 'muslim' ? muslimReference(h.arabicnumber) : String(h.hadithnumber);

@@ -107,6 +107,13 @@ service cloud.firestore {
       allow delete: if isAuthenticated();
     }
 
+    // Daily Ramadan Challenge - ramadanChallenges/{hijriYear-day}/completions/{userId}
+    // Circle members can see who completed today's challenge; each user writes only their own tick
+    match /ramadanChallenges/{dayKey}/completions/{userId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAuthenticated() && request.auth.uid == userId;
+    }
+
     // Circle Challenges - weekly challenge join tracking
     // Document: circleChallenges/{circleId}_{challengeIndex}
     match /circleChallenges/{docId} {

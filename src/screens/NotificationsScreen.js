@@ -154,6 +154,31 @@ const SunriseCard = ({ enabled, onChange }) => (
     </View>
 );
 
+// ── White Days card: a reminder the evening before the 13th of each month ────
+const WhiteDaysCard = ({ enabled, onChange }) => (
+    <View style={styles.prayerCard}>
+        <View style={styles.prayerHeader}>
+            <View style={styles.sunriseIconBox}>
+                <Ionicons name="moon-outline" size={20} color="#6F806F" />
+            </View>
+            <View style={styles.sunriseText}>
+                <Text style={styles.prayerNameInline}>White Days</Text>
+                <Text style={styles.settingSubtext}>Reminder at 7 pm the evening before the 13th, 14th and 15th of each Islamic month (not in Ramadan)</Text>
+            </View>
+            <View style={styles.prayerControls}>
+                <Switch
+                    value={enabled}
+                    onValueChange={onChange}
+                    trackColor={{ false: '#E0E0E0', true: colors.primary.sage }}
+                    thumbColor="#FFFFFF"
+                    ios_backgroundColor="#E0E0E0"
+                    accessibilityLabel="White Days reminder"
+                />
+            </View>
+        </View>
+    </View>
+);
+
 // ── Main Screen ─────────────────────────────────────────────────────────────
 const NotificationsScreen = ({ navigation, route }) => {
     const source = route?.params?.source || 'home';
@@ -162,6 +187,16 @@ const NotificationsScreen = ({ navigation, route }) => {
     const [loading, setLoading] = useState(true);
     const [showPermModal, setShowPermModal] = useState(false);
     const [healthKey, setHealthKey] = useState(0); // bump to re-check the phone settings warning
+    const [whiteDaysOn, setWhiteDaysOn] = useState(true);
+
+    useEffect(() => {
+        NotificationService.isWhiteDaysReminderOn().then(setWhiteDaysOn).catch(() => { });
+    }, []);
+
+    const handleWhiteDaysChange = (value) => {
+        setWhiteDaysOn(value);
+        NotificationService.setWhiteDaysReminder(value).catch(() => { });
+    };
 
     useEffect(() => {
         const loadSettings = async () => {
@@ -306,6 +341,7 @@ const NotificationsScreen = ({ navigation, route }) => {
                                     )}
                                 </React.Fragment>
                             ))}
+                            <WhiteDaysCard enabled={whiteDaysOn} onChange={handleWhiteDaysChange} />
                         </View>
                     )}
 

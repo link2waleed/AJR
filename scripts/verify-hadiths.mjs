@@ -30,6 +30,9 @@ ok(new Set(all.map(baseNumber)).size === all.length, 'each hadith number appears
 ok(!all.some((h) => /\b(Measenger|Huraim|Haraira|penitant|repotted|decions|explation|Exated|AbduUah|Kbudri|wno|thein)\b|[a-z]- [a-z]/.test(h.translation)), 'no known spelling mistakes from the source translation');
 ok(!all.some((h) => /jihad|similar|same as|another chain/i.test(h.translation)), 'no filtered topics and no "same hadith via another chain" entries');
 ok(!data.general.some((h) => /\b(die|dies|died|dying|death|dead)\b|plague|martyr/i.test(h.translation)), 'no hadiths about death or illness on the daily card');
+const plainArabic = (t) => t.replace(/[\u064B-\u0652\u0670\u0640]/g, '');
+const withChain = all.filter((h) => /(^|\s)(حدثنا|حدثني|أخبرنا|أخبرني|اخبرنا|اخبرني)\s/.test(plainArabic(h.arabic)));
+ok(withChain.length === 0, `the Arabic is the Prophet's words, not the chain of narrators ("haddathana…")${withChain.length ? `: ${withChain.slice(0, 5).map((h) => h.source).join(', ')}` : ''}`);
 
 // Ramadan 1448 AH = 8 Feb – 8 Mar 2027 (Umm al-Qura, 29 days)
 const at = (y, m, d, hh = 9) => new Date(y, m - 1, d, hh);

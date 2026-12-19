@@ -680,8 +680,8 @@ console.log('\n4. Prayer notifications stay booked through everyday use\n');
                             }
                         }
                     }
-                    // iOS keeps at most 64 pending: ≤ 62 prayer + 2 repeating ring reminders
-                    if (queued().length > 62 || Notifications.scheduled.length > 64 || duplicates() > 0) {
+                    // iOS keeps at most 64 pending: ≤ 61 prayer + 2 repeating ring reminders + 1 White Days
+                    if (queued().length > 61 || Notifications.scheduled.length > 64 || duplicates() > 0) {
                         problem(`${queued().length} queued, ${duplicates()} duplicates`);
                     }
                 }
@@ -841,8 +841,42 @@ console.log('\n6. Sunrise shown as next after Fajr; booking horizon\n');
     const prayerQueued = Notifications.scheduled.filter((n) => n.content.data?.type === 'prayer');
     const lastAt = Math.max(...prayerQueued.map((n) => new RealDate(n.trigger.date).getTime()));
     const daysAhead = (lastAt - FAKE_NOW) / 864e5;
-    ok(prayerQueued.length === 62 && daysAhead >= 5, `everything on: ${prayerQueued.length} booked, ${daysAhead.toFixed(1)} days ahead (expected 62, at least 5 days)`);
-    console.log(`  ✓ Everything on (London): ${prayerQueued.length} notifications booked, ${daysAhead.toFixed(1)} days ahead (iPhone limit 64 incl. 2 ring reminders)`);
+    ok(prayerQueued.length === 61 && daysAhead >= 5, `everything on: ${prayerQueued.length} booked, ${daysAhead.toFixed(1)} days ahead (expected 61, at least 5 days)`);
+    console.log(`  ✓ Everything on (London): ${prayerQueued.length} notifications booked, ${daysAhead.toFixed(1)} days ahead (iPhone limit 64 incl. 2 ring reminders and 1 White Days reminder)`);
+
+    // White Days: one reminder, 7 pm the evening before the 13th of the Islamic month
+    const { getHijriDate } = await import(new URL('../../src/services/prayer/hijri.js', import.meta.url).href);
+    const whiteDays = () => Notifications.scheduled.filter((n) => n.content.data?.type === 'white_days');
+    const at = (n) => new RealDate(n.trigger.date);
+    {
+        const w = whiteDays();
+        const when = w[0] && at(w[0]);
+        const hijri = when && getHijriDate(when, 'Europe/London');
+        ok(w.length === 1 && hijri?.day === 12 && when.getHours() === 19 && when.getTime() > FAKE_NOW,
+            `White Days: one reminder at 7 pm on the 12th (got ${w.length}, ${when?.toString().slice(0, 21)}, hijri day ${hijri?.day})`);
+        ok(/^🌕 The White Days start tomorrow$/.test(w[0]?.content.title || '') && /13th, 14th and 15th of/.test(w[0]?.content.body || ''), `White Days wording: "${w[0]?.content.title}" / "${w[0]?.content.body}"`);
+        console.log(`  ✓ White Days reminder: ${when?.toString().slice(0, 21)} — ${w[0]?.content.body}`);
+    }
+    ok(Notifications.scheduled.length <= 64, `at most 64 pending in all (got ${Notifications.scheduled.length})`);
+    await NS.resyncPrayerNotifications();
+    ok(whiteDays().length === 1, `rebooking keeps a single White Days reminder (got ${whiteDays().length})`);
+    await NS.setWhiteDaysReminder(false);
+    ok(whiteDays().length === 0, 'switching the White Days reminder off removes it');
+    await NS.setWhiteDaysReminder(true);
+    ok(whiteDays().length === 1, 'switching it back on books it again');
+    {
+        // From late Sha'ban: Ramadan's White Days are skipped (everyone is fasting)
+        FAKE_NOW = RealDate.parse('2027-02-01T12:00:00Z');
+        await NS.resyncPrayerNotifications();
+        const w = whiteDays();
+        const hijri = w[0] && getHijriDate(at(w[0]), 'Europe/London');
+        ok(w.length === 1 && hijri.month === 10 && hijri.day === 12, `in Ramadan there is no White Days reminder; the next is 12 Shawwal (got ${hijri ? `${hijri.day} ${hijri.monthName}` : 'none'})`);
+    }
+    await NS.clearPrayerNotificationsForSignOut();
+    ok(whiteDays().length === 0, 'signing out removes the White Days reminder');
+    FAKE_NOW = RealDate.parse('2026-11-19T12:00:00Z');
+    setPrayerSettings('athan');
+    await NS.resyncPrayerNotifications();
     const p = { enabled: true, soundMode: 'athan', reminderEnabled: false };
     await NS.schedulePrayerNotifications({ fajr: p, dhuhr: { ...p, enabled: false }, asr: { ...p, enabled: false }, maghrib: { ...p, enabled: false }, isha: p });
     const fewer = Notifications.scheduled.filter((n) => n.content.data?.type === 'prayer');
