@@ -91,6 +91,15 @@ const home = src('screens/HomeScreen.js');
 const bannerAt = home.indexOf('<SeasonalBanner');
 ok(bannerAt > home.indexOf('styles.locationRight') && bannerAt < home.indexOf('style={styles.nextPrayerCard}'), 'Home: banner sits between the date card and the next-prayer card');
 ok(home.includes('<SeasonalPopup') && /useSeasonal\(\{ blocked: softUpdateVisible \}\)/.test(home), 'Home: pop-ups wait while the update prompt is showing');
+{
+    // Home renders twice (evening image / day gradient): both must include the pop-ups
+    const evening = home.slice(home.indexOf('if (isEvening) {'), home.indexOf('return (', home.indexOf('if (isEvening) {') + 40) + 1);
+    const eveningReturn = home.slice(home.indexOf('if (isEvening) {'));
+    const branches = eveningReturn.split('{renderOverlays()}').length - 1;
+    const overlays = home.slice(home.indexOf('const renderOverlays'), home.indexOf('// Render with dark background'));
+    ok(overlays.includes('<SeasonalPopup') && overlays.includes('<SoftUpdateModal') && branches === 2 && evening.length > 0,
+        `Home: the seasonal pop-ups (and update prompt) show in both the evening and day themes (found in ${branches} of 2)`);
+}
 const journal = src('screens/MyHub/AddJournalEntryScreen.js');
 ok(journal.includes('getRamadanPrompt(seasonNow())') && journal.includes('route?.params?.prompt'), 'Journal: Ramadan prompt of the day, and the prompt passed by the pop-up');
 ok(src('screens/NotificationsScreen.js').includes('<WhiteDaysCard'), 'Notifications settings: White Days on/off');

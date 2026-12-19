@@ -131,7 +131,14 @@ const WhiteDays = ({ onClose, monthName, startsOn }) => (
 );
 
 const SeasonalPopup = ({ popup, onClose, onCreateDuaList }) => (
-    <Modal visible={!!popup} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
+    <Modal
+        visible={!!popup}
+        transparent
+        animationType="fade"
+        onRequestClose={onClose}
+        statusBarTranslucent
+        onShow={() => { if (__DEV__) console.log('[SEASONAL] pop-up on screen', popup?.id); }}
+    >
         <View style={styles.backdrop}>
             {popup?.id === 'ramadan-welcome' && <RamadanWelcome onClose={onClose} />}
             {popup?.id === 'last-ten-nights' && <LastTenNights onClose={onClose} onCreateDuaList={onCreateDuaList} />}

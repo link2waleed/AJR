@@ -17,6 +17,7 @@ import { seasonNow, isPreviewing, setSeasonPreview } from './seasonClock';
 const SHOWN_KEY = 'seasonal.popupsShown';
 const POPUP_DELAY_MS = 900;
 const today = seasonNow;
+const devLog = (...args) => { if (__DEV__) console.log('[SEASONAL]', ...args); };
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
 const readShown = async () => {
@@ -61,6 +62,7 @@ export default function useSeasonal({ blocked = false } = {}) {
         if (!__DEV__) return undefined;
         const handle = async ({ url }) => {
             if (!url || !url.includes('season-preview')) return;
+            devLog('preview link', url);
             const match = url.match(/date=(\d{4})-(\d{2})-(\d{2})/);
             setSeasonPreview(match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 12) : null);
             if (/reset=1/.test(url)) await AsyncStorage.removeItem(SHOWN_KEY).catch(() => { });
@@ -79,17 +81,24 @@ export default function useSeasonal({ blocked = false } = {}) {
         clearTimeout(timer.current);
         if (blocked) return undefined;
         const due = getPopup(date);
+        devLog('date', date.toDateString(), '→ banner', getBanner(date)?.id || 'none', '· pop-up', due?.id || 'none', blocked ? '(waiting: update prompt)' : '');
         if (!due) return undefined;
         let live = true;
         readShown().then((shown) => {
+            if (live && shown.includes(due.key)) devLog('pop-up already seen:', due.key);
             if (!live || shown.includes(due.key)) return;
-            timer.current = setTimeout(() => { if (live) setPopup(due); }, POPUP_DELAY_MS);
+            timer.current = setTimeout(() => {
+                if (!live) return;
+                devLog('showing pop-up', due.id);
+                setPopup(due);
+            }, POPUP_DELAY_MS);
         });
         return () => { live = false; clearTimeout(timer.current); };
     }, [date, blocked]);
 
     const closePopup = useCallback(() => {
         setPopup((current) => {
+            if (current) devLog('pop-up closed', current.id);
             if (current) markShown(current.key);
             return null;
         });

@@ -1705,41 +1705,9 @@ const HomeScreen = ({ navigation }) => {
         </ScrollView>
     );
 
-    // Render with dark background image (Evening) or light gradient (Day)
-    if (isEvening) {
-        return (
-            <>
-                <ImageBackground
-                    source={darkBackground}
-                    style={styles.container}
-                    resizeMode="cover"
-                >
-                    {renderContent()}
-                </ImageBackground>
-                <AudioPlayerModal
-                    visible={audioPlayerVisible}
-                    title={selectedAdhkar}
-                    onClose={() => setAudioPlayerVisible(false)}
-                />
-                <YouTubeModal
-                    visible={ytModalVisible}
-                    videoId={ytVideoId}
-                    title={ytModalTitle}
-                    onClose={() => setYtModalVisible(false)}
-                />
-            </>
-        );
-    }
-
-    return (
+    // Pop-up windows, the same in both themes (Evening and Day)
+    const renderOverlays = () => (
         <>
-            <LinearGradient
-                colors={[colors.homeGradient.top, colors.homeGradient.top, colors.homeGradient.bottom, colors.homeGradient.bottom]}
-                locations={[0, 0.30, 0.70, 1]}
-                style={styles.container}
-            >
-                {renderContent()}
-            </LinearGradient>
             <AudioPlayerModal
                 visible={audioPlayerVisible}
                 title={selectedAdhkar}
@@ -1758,6 +1726,35 @@ const HomeScreen = ({ navigation }) => {
                 onDismiss={dismissSoftUpdate}
             />
             <SeasonalPopup popup={seasonalPopup} onClose={closeSeasonalPopup} onCreateDuaList={openDuaList} />
+        </>
+    );
+
+    // Render with dark background image (Evening) or light gradient (Day)
+    if (isEvening) {
+        return (
+            <>
+                <ImageBackground
+                    source={darkBackground}
+                    style={styles.container}
+                    resizeMode="cover"
+                >
+                    {renderContent()}
+                </ImageBackground>
+                {renderOverlays()}
+            </>
+        );
+    }
+
+    return (
+        <>
+            <LinearGradient
+                colors={[colors.homeGradient.top, colors.homeGradient.top, colors.homeGradient.bottom, colors.homeGradient.bottom]}
+                locations={[0, 0.30, 0.70, 1]}
+                style={styles.container}
+            >
+                {renderContent()}
+            </LinearGradient>
+            {renderOverlays()}
         </>
     );
 };
