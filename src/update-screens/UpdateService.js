@@ -45,8 +45,11 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 
 // ── Configure this URL ───────────────────────────────────────────────────────
+// Repo github.com/link2waleed/ajr-config (GitHub Pages). Builds 33 and older read
+// the earlier copy at https://ahmed-rna.github.io/ajr-config/config.json, so a forced
+// update for those users must be switched on there.
 const REMOTE_CONFIG_URL =
-    'https://ahmed-rna.github.io/ajr-config/config.json';
+    'https://link2waleed.github.io/ajr-config/config.json';
 
 // Max ms to wait before giving up (keeps splash fast on poor networks)
 const FETCH_TIMEOUT_MS = 3000;
