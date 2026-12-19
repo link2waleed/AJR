@@ -661,6 +661,17 @@ const applySettingsChange = async () => {
 };
 
 /**
+ * The Hijri calendar was corrected (services/hijriCorrection.js): the Hijri date
+ * shown with prayer times, and Umm al-Qura's Ramadan Isha, may change. Clears the
+ * saved prayer data and tells listeners (e.g. Home) to recalculate. Nothing is
+ * saved to the account: the correction comes from the remote config.
+ */
+const refreshForCalendarChange = async () => {
+    await StorageService.invalidatePrayerCache();
+    emitSettingsChanged();
+};
+
+/**
  * Today's prayer data saved by the last getCompletePrayerData for this place
  * (same day, ~1 km, same DST state and phone timezone), for showing instantly
  * at launch while fresh data is calculated. Null when not valid.
@@ -682,6 +693,7 @@ const PrayerTimeService = {
     // settings
     getCalculationSettings,
     applySettingsChange,
+    refreshForCalendarChange,
     syncSettingsFromAccount,
     onSettingsChanged,
     listMethods,

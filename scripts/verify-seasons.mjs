@@ -104,5 +104,89 @@ const journal = src('screens/MyHub/AddJournalEntryScreen.js');
 ok(journal.includes('getRamadanPrompt(seasonNow())') && journal.includes('route?.params?.prompt'), 'Journal: Ramadan prompt of the day, and the prompt passed by the pop-up');
 ok(src('screens/NotificationsScreen.js').includes('<WhiteDaysCard'), 'Notifications settings: White Days on/off');
 
+console.log('\nSaudi moon-sighting correction (remote config hijriCorrection)\n');
+{
+    const H = await import('../src/services/prayer/hijri.js');
+    const { store } = await import('@react-native-async-storage/async-storage');
+    const hd = (iso) => H.getHijriDate(day(iso));
+    const label = (h) => `${h.day} ${h.monthName}`;
+
+    // App services the correction refreshes, reached through lazy require()
+    const calls = { prayer: 0, notifications: 0, fetch: 0 };
+    let remote = null;
+    globalThis.require = (path) => {
+        if (path.endsWith('PrayerTimeService')) return { default: { refreshForCalendarChange: async () => { calls.prayer++; } } };
+        if (path.endsWith('NotificationService')) return { default: { resyncPrayerNotifications: async () => { calls.notifications++; } } };
+        if (path.endsWith('UpdateService')) return { default: { fetchRemoteConfig: async () => { calls.fetch++; return remote; } } };
+        throw new Error(`unexpected require ${path}`);
+    };
+    globalThis.__DEV__ = false;
+
+    ok(label(hd('2027-02-08')) === '1 Ramadan' && H.getHijriCorrection().length === 0, 'no correction: Umm al-Qura, 8 Feb 2027 = 1 Ramadan');
+
+    // Saudi Arabia announces Ramadan on Tue 9 Feb instead of Mon 8 Feb
+    H.setHijriCorrection({ days: -1, from: '2027-02-08' });
+    ok(label(hd('2027-02-07')) === "30 Sha'ban" && label(hd('2027-02-08')) === "30 Sha'ban" && label(hd('2027-02-09')) === '1 Ramadan',
+        '-1 from 8 Feb: 7 Feb unchanged, 8 Feb = 30 Sha\'ban, 9 Feb = 1 Ramadan');
+    ok(S.getBanner(day('2027-02-08')) === null && S.getPopup(day('2027-02-08')) === null, '8 Feb: no Ramadan banner or pop-up yet');
+    ok(S.getBanner(day('2027-02-09'))?.id === 'ramadan' && S.getPopup(day('2027-02-09'))?.id === 'ramadan-welcome', '9 Feb: Ramadan banner and Day 1 pop-up');
+    ok(S.getRamadanPrompt(day('2027-02-09'))?.day === 1 && S.getRamadanChallenge(day('2027-02-09'))?.day === 1, '9 Feb: journal prompt and daily challenge for Day 1');
+    ok(S.getPopup(day('2027-02-27'))?.id === 'last-ten-nights', 'Day 19 pop-up moves a day too (27 Feb)');
+    ok(S.getBanner(day('2027-03-09'))?.id === 'ramadan' && S.getBanner(day('2027-03-10'))?.id === 'eid-fitr', 'Ramadan completed to 30 days: Eid banner from 10 Mar');
+
+    // White Days a day earlier
+    H.setHijriCorrection([{ days: 1, from: '2027-01-01', until: '2027-01-31' }]);
+    const wd = S.getPopup(day('2027-01-19'));
+    ok(wd?.id === 'white-days' && wd.startsOn.getDate() === 20 && S.getPopup(day('2027-01-20')) === null, '+1 in January: White Days pop-up on 19 Jan for 20–22 Jan (not 20 Jan)');
+    const rem = S.upcomingWhiteDaysReminders(day('2027-01-01'))[0]?.at;
+    ok(rem?.getDate() === 19 && rem.getMonth() === 0 && rem.getHours() === 19, '+1: White Days notification at 7 pm on 19 Jan');
+    ok(label(hd('2027-02-01')) === label((H.setHijriCorrection([]), hd('2027-02-01'))), '`until` is respected: 1 Feb is not shifted');
+
+    // Bad values never shift the calendar
+    ok(H.parseHijriCorrection({ days: 5 }).length === 0 && H.parseHijriCorrection({ days: 0 }).length === 0
+        && H.parseHijriCorrection({ days: 1.5 }).length === 0 && H.parseHijriCorrection({ days: -1, from: '9 Feb' }).length === 0
+        && H.parseHijriCorrection({ days: 1, from: '2027-03-01', until: '2027-02-01' }).length === 0
+        && H.parseHijriCorrection('oops').length === 0 && H.parseHijriCorrection(null).length === 0,
+        'invalid corrections are ignored (days 5 / 0 / 1.5, bad dates, from after until, wrong type)');
+    ok(H.parseHijriCorrection({ days: '-1' })[0]?.days === -1 && H.parseHijriCorrection([{ days: 1 }, { days: -1, from: '2027-05-01' }]).length === 2,
+        'a quoted number and a list of corrections are accepted');
+
+    // The service: saved copy, remote config, refreshing the app
+    H.setHijriCorrection([]);
+    store.set('hijri.correction', JSON.stringify([{ days: -1, from: '2027-02-08', until: null }]));
+    const { default: HC } = await import('../src/services/hijriCorrection.js');
+    const { onSeasonPreviewChange } = await import('../src/components/seasonal/seasonClock.js');
+    let seasonEvents = 0;
+    onSeasonPreviewChange(() => { seasonEvents++; });
+    await HC.ready();
+    ok(label(hd('2027-02-08')) === "30 Sha'ban" && calls.prayer === 1 && seasonEvents === 1, 'at launch the correction saved on the phone is used (works offline) and screens recalculate');
+
+    remote = { softUpdate: { enabled: false }, hijriCorrection: { days: -1, from: '2027-02-08' } };
+    await HC.refresh(); await HC.settled();
+    ok(calls.fetch === 1 && calls.notifications === 0 && calls.prayer === 1, 'same correction downloaded: nothing rescheduled');
+    await HC.refresh(); await HC.settled();
+    ok(calls.fetch === 1, 'the config is downloaded at most every 6 hours');
+
+    remote = { hijriCorrection: { days: 1, from: '2027-01-01', until: '2027-01-31' } };
+    await HC.refresh({ force: true }); await HC.settled();
+    ok(label(hd('2027-01-19')) === "12 Sha'ban" && JSON.parse(store.get('hijri.correction'))[0].days === 1, 'new correction downloaded: used and saved on the phone');
+    ok(calls.prayer === 2 && calls.notifications === 1 && seasonEvents === 2, '...and Home/Prayer Times data, season screens and notifications are refreshed');
+
+    remote = null; // offline / download failed
+    await HC.refresh({ force: true }); await HC.settled();
+    ok(label(hd('2027-01-19')) === "12 Sha'ban" && calls.notifications === 1, 'download fails: the saved correction stays');
+
+    remote = { softUpdate: { enabled: false } };
+    await HC.refresh({ force: true }); await HC.settled();
+    ok(H.getHijriCorrection().length === 0 && label(hd('2027-01-19')) === "11 Sha'ban" && calls.notifications === 2, 'field removed from the config: back to Umm al-Qura everywhere');
+
+    const app = src('../App.js');
+    ok(/HijriCorrection\.ready\(\);/.test(app) && app.indexOf('await HijriCorrection.refresh()') > -1
+        && app.indexOf('await HijriCorrection.refresh()') < app.indexOf('await NotificationService.resyncPrayerNotifications()'),
+        'App: saved correction loaded at start; refreshed before notifications are booked');
+    ok(src('components/seasonal/useSeasonal.js').includes('onSeasonPreviewChange(() => setDate(today()))'), 'Home banner and pop-ups recalculate when the correction changes');
+    ok(src('screens/MyCircle/CircleDetailScreen.js').includes('onSeasonPreviewChange'), 'Daily Ramadan Challenge recalculates when the correction changes');
+}
+
 console.log(failures ? `\n${failures} of ${checks} season check(s) FAILED\n` : `\nAll ${checks} Ramadan & White Days checks passed\n`);
 process.exit(failures ? 1 : 0);

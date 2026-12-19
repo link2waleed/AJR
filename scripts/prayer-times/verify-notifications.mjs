@@ -433,9 +433,11 @@ console.log('\n4. Prayer notifications stay booked through everyday use\n');
         const { readFileSync } = await import('node:fs');
         const app = readFileSync(new URL('../../App.js', import.meta.url), 'utf8');
         const body = app.slice(app.indexOf('async function bootstrapNotifications'), app.indexOf('export default function App'));
-        const factory = new Function('NotificationService', 'FirebaseService', 'StorageService', 'require', 'auth', 'waitForAuthRestored',
+        const factory = new Function('NotificationService', 'FirebaseService', 'StorageService', 'require', 'auth', 'waitForAuthRestored', 'HijriCorrection',
             `${body}\nreturn bootstrapNotifications;`);
-        return factory(NS, FirebaseStub, SS, globalThis.require, () => authFacade, waitForAuthRestored);
+        // Islamic-date correction (remote config): none here; verify-seasons tests it
+        const hijriCorrection = { ready: async () => { }, refresh: async () => { } };
+        return factory(NS, FirebaseStub, SS, globalThis.require, () => authFacade, waitForAuthRestored, hijriCorrection);
     })();
     /** Open the app while Firebase is still restoring the sign-in. */
     const openBeforeSignIn = async () => {

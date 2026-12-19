@@ -9,11 +9,17 @@ const listeners = new Set();
 export const seasonNow = () => (previewDate ? new Date(previewDate.getTime()) : new Date());
 export const isPreviewing = () => !!previewDate;
 
-export const setSeasonPreview = (date) => {
-    previewDate = __DEV__ && date ? date : null;
-    listeners.forEach((fn) => fn());
+/** Tell season screens to recalculate: a preview date or the Hijri correction changed. */
+export const notifySeasonChange = () => {
+    listeners.forEach((fn) => { try { fn(); } catch (e) { /* ignore listener errors */ } });
 };
 
+export const setSeasonPreview = (date) => {
+    previewDate = __DEV__ && date ? date : null;
+    notifySeasonChange();
+};
+
+/** Called when "today" for the seasons may have changed (preview date or Hijri correction). */
 export const onSeasonPreviewChange = (fn) => {
     listeners.add(fn);
     return () => listeners.delete(fn);

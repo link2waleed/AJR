@@ -32,7 +32,12 @@
  *     "androidUrl": "https://play.google.com/store/apps/details?id=com.my.AJR.android",
  *     "iosUrl":     "https://apps.apple.com/pk/app/ajr-deen-accountability/id6758246710"
  *   }
+,
+ *   "hijriCorrection": { "days": -1, "from": "2027-02-08" }
  * }
+ *   hijriCorrection (optional): shift every Islamic date by a day when Saudi
+ *   Arabia's moon-sighting announcement differs from the Umm al-Qura calendar.
+ *   See services/hijriCorrection.js. Remove it (or set "days": 0) to undo.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
@@ -211,5 +216,6 @@ function clearCache() {
     _cachedResult = null;
 }
 
-const UpdateService = { checkForUpdates, clearCache, UPDATE_STATE };
+// fetchRemoteConfig is also used by services/hijriCorrection.js (the config's hijriCorrection)
+const UpdateService = { checkForUpdates, clearCache, fetchRemoteConfig, UPDATE_STATE };
 export default UpdateService;

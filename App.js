@@ -20,6 +20,11 @@ import { ThemeProvider, SubscriptionProvider, UpdateProvider } from './src/conte
 import auth from '@react-native-firebase/auth';
 import NotificationService from './src/services/NotificationService';
 import { waitForAuthRestored } from './src/services/startupRoute';
+import HijriCorrection from './src/services/hijriCorrection';
+
+// Islamic-date correction from the remote config (Saudi moon-sighting announcements):
+// load the copy saved on the phone straight away, before the first screen uses dates.
+HijriCorrection.ready();
 
 // ── Prayer notifications on every app start and return to the app ────────────
 // Rebooks the next 6 days from the saved choices (account, or the copy on the
@@ -31,6 +36,9 @@ async function bootstrapNotifications() {
     // At launch Firebase may not have restored the sign-in yet; wait briefly so
     // the account's latest choices are used (the saved copy covers the rest).
     await waitForAuthRestored(auth(), 5000);
+    // White Days dates follow the corrected Islamic calendar; a newer correction
+    // downloaded in the background reschedules them itself.
+    await HijriCorrection.refresh();
     await NotificationService.resyncPrayerNotifications();
   } catch (err) {
     // Non-blocking — notifications are best-effort

@@ -12,7 +12,7 @@ import { AppState, Linking } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from '@react-navigation/native';
 import { getBanner, getPopup } from '../../services/islamicSeasons';
-import { seasonNow, isPreviewing, setSeasonPreview } from './seasonClock';
+import { seasonNow, isPreviewing, setSeasonPreview, onSeasonPreviewChange } from './seasonClock';
 
 const SHOWN_KEY = 'seasonal.popupsShown';
 const POPUP_DELAY_MS = 900;
@@ -56,6 +56,9 @@ export default function useSeasonal({ blocked = false } = {}) {
         });
         return () => sub?.remove?.();
     }, [refreshDate]);
+
+    // The Hijri correction (remote config) or a preview date changed: recalculate
+    useEffect(() => onSeasonPreviewChange(() => setDate(today())), []);
 
     // Development: preview another day with a link
     useEffect(() => {

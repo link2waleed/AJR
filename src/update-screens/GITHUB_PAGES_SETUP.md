@@ -98,6 +98,35 @@ Set `"enabled": false` and commit — update screen disappears immediately.
 
 ---
 
+## Islamic Date Correction (Saudi moon sighting)
+
+AJR follows Saudi Arabia's **Umm al-Qura** calendar, which is calculated in advance.
+When Saudi Arabia announces a month start that differs from it (e.g. the moon is not
+seen and the month is completed to 30 days), add `hijriCorrection` to `config.json`:
+
+```json
+"hijriCorrection": { "days": -1, "from": "2027-02-08" }
+```
+
+| Field | Meaning |
+|---|---|
+| `days` | `-1`: the month began a day **later** than the app shows (dates move a day back). `+1`: it began a day **earlier**. Only -2 to 2. |
+| `from` | First Gregorian day (`YYYY-MM-DD`) it applies. Optional. |
+| `until` | Last Gregorian day it applies (included). Optional: without it, it stays until removed. |
+
+Example: the app says Ramadan starts Mon 8 Feb 2027, but Saudi Arabia announces Tue 9 Feb.
+Set `{ "days": -1, "from": "2027-02-08" }` (the first day the app is wrong): 8 Feb becomes
+30 Sha'ban and 9 Feb 1 Ramadan. When the next month is announced, check the app's dates
+again: set `until` to the last day that needed the correction, or change `days`.
+
+It moves everything that uses the Islamic date: the Hijri date on Home and Prayer Times,
+Ramadan/Eid banners and pop-ups, the Ramadan journal prompt and daily challenge, the
+White Days pop-up and notification. Apps pick it up at launch and when reopened
+(at most every 6 hours) and keep it offline. Remove the field, or set
+`"hijriCorrection": []`, to go back to Umm al-Qura. A typo (e.g. `"days": 5`) is ignored.
+
+---
+
 ## Finding Your iOS App Store ID
 
 1. Open the App Store on your iPhone
