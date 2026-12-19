@@ -31,7 +31,7 @@ import { notifySeasonChange } from '../components/seasonal/seasonClock';
 
 export const HIJRI_CORRECTION_KEY = 'hijri.correction';
 /** Download the config at most this often (launch and returns to the app). */
-export const REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
+export const REFRESH_INTERVAL_MS = 60 * 60 * 1000;
 
 const sameAs = (list) => JSON.stringify(list) === JSON.stringify(getHijriCorrection());
 

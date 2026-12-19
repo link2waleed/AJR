@@ -128,7 +128,7 @@ again: set `until` to the last day that needed the correction, or change `days`.
 It moves everything that uses the Islamic date: the Hijri date on Home and Prayer Times,
 Ramadan/Eid banners and pop-ups, the Ramadan journal prompt and daily challenge, the
 White Days pop-up and notification. Apps pick it up at launch and when reopened
-(at most every 6 hours) and keep it offline. Remove the field, or set
+(at most every hour) and keep it offline. Remove the field, or set
 `"hijriCorrection": []`, to go back to Umm al-Qura. A typo (e.g. `"days": 5`) is ignored.
 
 ---

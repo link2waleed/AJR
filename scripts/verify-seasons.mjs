@@ -165,7 +165,8 @@ console.log('\nSaudi moon-sighting correction (remote config hijriCorrection)\n'
     await HC.refresh(); await HC.settled();
     ok(calls.fetch === 1 && calls.notifications === 0 && calls.prayer === 1, 'same correction downloaded: nothing rescheduled');
     await HC.refresh(); await HC.settled();
-    ok(calls.fetch === 1, 'the config is downloaded at most every 6 hours');
+    ok(calls.fetch === 1, 'the config is downloaded at most every hour');
+    ok((await import('../src/services/hijriCorrection.js')).REFRESH_INTERVAL_MS === 60 * 60 * 1000, 'an open app rechecks the config after an hour (returning to it)');
 
     remote = { hijriCorrection: { days: 1, from: '2027-01-01', until: '2027-01-31' } };
     await HC.refresh({ force: true }); await HC.settled();
