@@ -2,7 +2,7 @@
 
 > **Current setup:** the config is at https://github.com/link2waleed/ajr-config, served at
 > https://link2waleed.github.io/ajr-config/config.json (`REMOTE_CONFIG_URL` in `UpdateService.js`).
-> To change it, edit `config.json` there and commit. Builds 33 and older still read the earlier
+> To change it, edit `config.json` there and commit. Builds 32 and older still read the earlier
 > copy at https://ahmed-rna.github.io/ajr-config/config.json: a forced update for those users
 > has to be switched on in that repo. The steps below are for setting up a new copy.
 
