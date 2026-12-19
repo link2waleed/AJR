@@ -197,7 +197,6 @@ const CircleDetailScreen = ({ navigation, route }) => {
 
     // Daily Ramadan Challenge replaces the Weekly Challenge during Ramadan
     const [ramadanChallenge, setRamadanChallenge] = useState(() => getRamadanChallenge(seasonNow()));
-    const memberIds = useMemo(() => members.map((m) => m.userId).filter(Boolean), [members]);
     useEffect(() => {
         const refresh = () => setRamadanChallenge((prev) => {
             const next = getRamadanChallenge(seasonNow());
@@ -724,7 +723,7 @@ const CircleDetailScreen = ({ navigation, route }) => {
                 {/* Daily Ramadan Challenge (in Ramadan, instead of the Weekly Challenge) */}
                 {ramadanChallenge && (
                     <View style={styles.section}>
-                        <RamadanChallengeCard challenge={ramadanChallenge} memberIds={memberIds} currentUserId={currentUserId} />
+                        <RamadanChallengeCard challenge={ramadanChallenge} members={members} currentUserId={currentUserId} />
                     </View>
                 )}
 

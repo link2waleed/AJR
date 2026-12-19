@@ -1,19 +1,25 @@
 /**
  * Daily Ramadan Challenge card for a Circle (replaces the Weekly Challenge in Ramadan).
- * Shows today's challenge from the AJR list, how many members completed it today
- * (live), and a button to mark it done, or undo it.
+ * A Ramadan artwork header (same art as the Home banner), today's challenge from the
+ * AJR list, who in the Circle has done it (live), and a button to mark it done or undo.
  */
 import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Alert } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import FirebaseService from '../../services/FirebaseService';
-import { LeafBranch, Crescent, GOLD, CREAM } from './SeasonalArt';
+import { Crescent, Ornament, GOLD, DEEP_GREEN, CREAM } from './SeasonalArt';
 
-const RamadanChallengeCard = ({ challenge, memberIds, currentUserId }) => {
+const HEADER_ART = require('../../../assets/images/seasonal/banner-ramadan.jpg');
+const HEADER_ASPECT = 1100 / 218;
+const INK = '#1E2A25';
+const MUTED = '#5E6B65';
+const initial = (name) => (String(name || '').trim()[0] || '?').toUpperCase();
+
+const RamadanChallengeCard = ({ challenge, members = [], currentUserId }) => {
     const [completed, setCompleted] = useState(new Set());
     const [saving, setSaving] = useState(false);
-    const idsKey = (memberIds || []).join(',');
+    const memberIds = members.map((m) => m.userId).filter(Boolean);
+    const idsKey = memberIds.join(',');
 
     useEffect(() => {
         if (!challenge) return undefined;
@@ -22,8 +28,8 @@ const RamadanChallengeCard = ({ challenge, memberIds, currentUserId }) => {
     }, [challenge?.key, idsKey]);
 
     if (!challenge) return null;
-    const total = Math.max(memberIds?.length || 0, 1);
-    const doneCount = (memberIds || []).filter((id) => completed.has(id)).length;
+    const total = Math.max(memberIds.length, 1);
+    const doneCount = memberIds.filter((id) => completed.has(id)).length;
     const isDone = completed.has(currentUserId);
     const percent = Math.round((doneCount / total) * 100);
 
@@ -31,20 +37,17 @@ const RamadanChallengeCard = ({ challenge, memberIds, currentUserId }) => {
         if (saving) return;
         setSaving(true);
         // Show it straight away; the live listener confirms
-        setCompleted((prev) => {
+        const flip = (prev, add) => {
             const next = new Set(prev);
-            if (isDone) next.delete(currentUserId); else next.add(currentUserId);
+            if (add) next.add(currentUserId); else next.delete(currentUserId);
             return next;
-        });
+        };
+        setCompleted((prev) => flip(prev, !isDone));
         try {
             await FirebaseService.setRamadanChallengeDone(challenge.key, !isDone);
         } catch (e) {
             console.error('Ramadan challenge update failed:', e);
-            setCompleted((prev) => {
-                const next = new Set(prev);
-                if (isDone) next.add(currentUserId); else next.delete(currentUserId);
-                return next;
-            });
+            setCompleted((prev) => flip(prev, isDone));
             Alert.alert('Error', 'Could not update the challenge. Please try again.');
         } finally {
             setSaving(false);
@@ -53,76 +56,122 @@ const RamadanChallengeCard = ({ challenge, memberIds, currentUserId }) => {
 
     return (
         <View style={styles.card}>
-            <LinearGradient colors={['#173D31', '#24503F', '#30594A']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
-            <LeafBranch width={110} height={94} color="#C2B27A" opacity={0.3} style={styles.leaves} />
-
-            <View style={styles.header}>
-                <View style={styles.headerLeft}>
-                    <Crescent size={18} />
-                    <Text style={styles.kicker}>Daily Ramadan Challenge</Text>
+            <View style={styles.header} accessibilityRole="header">
+                <Image source={HEADER_ART} style={styles.headerArt} resizeMode="cover" />
+                <View style={styles.headerRow}>
+                    <Crescent size={14} />
+                    <Text style={styles.kicker} numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1}>
+                        Daily Ramadan Challenge
+                    </Text>
                 </View>
-                <View style={styles.dayBadge}>
-                    <Text maxFontSizeMultiplier={1} style={styles.dayBadgeText}>Day {challenge.day} of 30</Text>
+                <Text style={styles.day} maxFontSizeMultiplier={1}>Day {challenge.day} of 30</Text>
+            </View>
+
+            <View style={styles.body}>
+                <Text style={styles.title}>{challenge.title}</Text>
+                <Ornament width={72} color={GOLD} style={styles.ornament} />
+                <Text style={styles.action}>{challenge.action}</Text>
+
+                <View style={styles.progressRow}>
+                    <Text style={styles.progressLabel}>{doneCount} of {total} completed today</Text>
+                    <Text maxFontSizeMultiplier={1} style={styles.progressPercent}>{percent}%</Text>
                 </View>
-            </View>
+                <View style={styles.bar}>
+                    <View style={[styles.barFill, { width: `${percent}%` }]} />
+                </View>
 
-            <Text style={styles.title}>{challenge.title}</Text>
-            <Text style={styles.action}>{challenge.action}</Text>
-
-            <View style={styles.progressRow}>
-                <Text style={styles.progressLabel}>{doneCount} of {total} completed today</Text>
-                <Text maxFontSizeMultiplier={1} style={styles.progressPercent}>{percent}%</Text>
-            </View>
-            <View style={styles.bar}>
-                <View style={[styles.barFill, { width: `${percent}%` }]} />
-            </View>
-
-            <TouchableOpacity
-                style={[styles.button, isDone && styles.buttonDone]}
-                onPress={toggle}
-                disabled={saving}
-                activeOpacity={0.8}
-                accessibilityRole="button"
-                accessibilityState={{ checked: isDone }}
-                accessibilityHint={isDone ? 'Marks today’s challenge as not done' : 'Marks today’s challenge as done'}
-            >
-                {saving ? (
-                    <ActivityIndicator size="small" color={isDone ? CREAM : '#1E2A25'} />
-                ) : (
-                    <>
-                        <Ionicons name={isDone ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={isDone ? GOLD : '#1E2A25'} />
-                        <Text style={[styles.buttonText, isDone && styles.buttonTextDone]}>
-                            {isDone ? 'Completed · tap to undo' : 'Mark as completed'}
-                        </Text>
-                    </>
+                {members.length > 0 && (
+                    <View style={styles.members} accessibilityLabel={`${doneCount} of ${total} members completed today`}>
+                        {members.slice(0, 8).map((m) => {
+                            const done = completed.has(m.userId);
+                            return (
+                                <View key={m.userId || m.name} style={[styles.avatar, done && styles.avatarDone]}>
+                                    <Text maxFontSizeMultiplier={1} style={[styles.avatarText, done && styles.avatarTextDone]}>{initial(m.name)}</Text>
+                                    {done && (
+                                        <View style={styles.tick}>
+                                            <Ionicons name="checkmark" size={9} color="#FFFFFF" />
+                                        </View>
+                                    )}
+                                </View>
+                            );
+                        })}
+                        {members.length > 8 && <Text style={styles.more}>+{members.length - 8}</Text>}
+                    </View>
                 )}
-            </TouchableOpacity>
+
+                <TouchableOpacity
+                    style={[styles.button, isDone && styles.buttonDone]}
+                    onPress={toggle}
+                    disabled={saving}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityState={{ checked: isDone }}
+                    accessibilityHint={isDone ? 'Marks today’s challenge as not done' : 'Marks today’s challenge as done'}
+                >
+                    {saving ? (
+                        <ActivityIndicator size="small" color={isDone ? DEEP_GREEN : CREAM} />
+                    ) : isDone ? (
+                        <>
+                            <Ionicons name="checkmark-circle" size={20} color={GOLD} />
+                            <Text style={styles.buttonTextDone}>Completed today</Text>
+                            <Text style={styles.undo}>· Undo</Text>
+                        </>
+                    ) : (
+                        <>
+                            <Ionicons name="ellipse-outline" size={18} color={CREAM} />
+                            <Text style={styles.buttonText}>Mark as completed</Text>
+                        </>
+                    )}
+                </TouchableOpacity>
+            </View>
         </View>
     );
 };
 
 const styles = StyleSheet.create({
-    card: { borderRadius: 24, overflow: 'hidden', padding: 18, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.85)' },
-    leaves: { position: 'absolute', right: -14, top: -10, transform: [{ scaleX: -1 }] },
-    header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
-    headerLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
-    kicker: { color: GOLD, fontSize: 13, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', flexShrink: 1 },
-    dayBadge: { backgroundColor: 'rgba(245,236,221,0.14)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4, marginLeft: 8 },
-    dayBadgeText: { color: CREAM, fontSize: 12, fontWeight: '600' },
-    title: { fontFamily: 'LibreBaskerville_400Regular', color: CREAM, fontSize: 21, lineHeight: 28, marginBottom: 8, flexShrink: 1 },
-    action: { color: '#E4DCCB', fontSize: 15, lineHeight: 22, marginBottom: 16, flexShrink: 1 },
+    card: {
+        borderRadius: 24,
+        overflow: 'hidden',
+        backgroundColor: '#FBF5EA',
+        borderWidth: 1.5,
+        borderColor: '#FFFFFF',
+    },
+    header: { width: '100%', aspectRatio: HEADER_ASPECT, justifyContent: 'center', alignItems: 'center', paddingHorizontal: '20%' },
+    // pinned to the edges: a 100% width would only cover the space inside the padding
+    headerArt: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, width: undefined, height: undefined },
+    headerRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+    kicker: { color: GOLD, fontSize: 12, fontWeight: '700', letterSpacing: 1.4, textTransform: 'uppercase', flexShrink: 1 },
+    day: { color: CREAM, fontFamily: 'LibreBaskerville_400Regular', fontSize: 15, marginTop: 4 },
+    body: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 20 },
+    title: { fontFamily: 'LibreBaskerville_400Regular', color: DEEP_GREEN, fontSize: 22, lineHeight: 30, textAlign: 'center', flexShrink: 1 },
+    ornament: { alignSelf: 'center', marginTop: 8, marginBottom: 12 },
+    action: { color: INK, fontSize: 15, lineHeight: 22, textAlign: 'center', marginBottom: 18, flexShrink: 1 },
     progressRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
-    progressLabel: { color: '#E4DCCB', fontSize: 13, flexShrink: 1 },
-    progressPercent: { color: GOLD, fontSize: 13, fontWeight: '700', marginLeft: 8, flexShrink: 1 },
-    bar: { height: 6, borderRadius: 3, backgroundColor: 'rgba(245,236,221,0.18)', overflow: 'hidden', marginBottom: 16 },
+    progressLabel: { color: MUTED, fontSize: 13, flexShrink: 1 },
+    progressPercent: { color: '#B08A3E', fontSize: 13, fontWeight: '700', marginLeft: 8, flexShrink: 1 },
+    bar: { height: 6, borderRadius: 3, backgroundColor: '#EADFC9', overflow: 'hidden' },
     barFill: { height: 6, borderRadius: 3, backgroundColor: GOLD },
+    members: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
+    avatar: {
+        width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: '#EFE6D4', borderWidth: 1.5, borderColor: '#E2D5BB',
+    },
+    avatarDone: { backgroundColor: '#F4E3BC', borderColor: GOLD },
+    avatarText: { color: MUTED, fontSize: 13, fontWeight: '700' },
+    avatarTextDone: { color: '#7A5B1E' },
+    tick: {
+        position: 'absolute', right: -3, bottom: -3, width: 15, height: 15, borderRadius: 8,
+        backgroundColor: DEEP_GREEN, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#FBF5EA',
+    },
+    more: { color: MUTED, fontSize: 13, alignSelf: 'center', flexShrink: 1 },
     button: {
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-        backgroundColor: '#F4EAD6', borderRadius: 26, paddingVertical: 13,
+        backgroundColor: DEEP_GREEN, borderRadius: 26, paddingVertical: 14, marginTop: 18,
     },
-    buttonDone: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: 'rgba(201,164,92,0.8)' },
-    buttonText: { color: '#1E2A25', fontSize: 15, fontWeight: '700', flexShrink: 1 },
-    buttonTextDone: { color: CREAM },
+    buttonDone: { backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: GOLD },
+    buttonText: { color: CREAM, fontSize: 15, fontWeight: '700', flexShrink: 1 },
+    buttonTextDone: { color: DEEP_GREEN, fontSize: 15, fontWeight: '700', flexShrink: 1 },
+    undo: { color: MUTED, fontSize: 14, flexShrink: 1 },
 });
 
 export default RamadanChallengeCard;
