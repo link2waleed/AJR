@@ -160,7 +160,8 @@ Notifications.setNotificationHandler({
     handleNotification: async () => {
         console.log('[NOTIFICATION] Foreground notification received');
         return {
-            shouldShowAlert: true,
+            shouldShowBanner: true, // banner on screen
+            shouldShowList: true,   // and kept in Notification Centre
             shouldPlaySound: true,
             shouldSetBadge: false,
         };
@@ -244,6 +245,34 @@ const NotificationService = {
             unsubscribeAuth();
             unsubscribeRefresh();
         };
+    },
+
+    /**
+     * Android: show Circle pushes (join requests, nudges) that arrive while the app
+     * is open. Android hands those to the app instead of showing them, so without
+     * this they were dropped. iPhone shows them itself (through the handler above),
+     * so this does nothing there. Call once at app start; returns a cleanup function.
+     */
+    startForegroundPushDisplay() {
+        if (Platform.OS !== 'android') return () => {};
+        try {
+            return messaging().onMessage((remoteMessage) =>
+                this.showForegroundPush(remoteMessage).catch((err) =>
+                    console.warn('[NOTIFICATION] Could not show push:', err?.message)));
+        } catch (err) {
+            console.warn('[NOTIFICATION] onMessage unavailable:', err?.message);
+            return () => {};
+        }
+    },
+
+    /** Show one FCM message now, on the General Alerts channel. Silent (data-only) messages are skipped. */
+    async showForegroundPush(remoteMessage) {
+        const { title, body } = remoteMessage?.notification || {};
+        if (!title && !body) return null;
+        return Notifications.scheduleNotificationAsync({
+            content: { title: title || '', body: body || '', data: remoteMessage.data || {}, sound: 'default' },
+            trigger: { channelId: CHANNELS.alerts.id }, // no time: shown immediately
+        });
     },
 
     /** Remove this device's token from the account (call before signing out). */

@@ -16,7 +16,7 @@
     "fetch:prayer-fixtures": "node scripts/prayer-times/fetch-fixtures.mjs",
     "check:large-text": "node scripts/check-large-text.cjs",
     "verify:startup": "node --experimental-detect-module --import ./scripts/prayer-times/harness/register.mjs scripts/verify-startup.mjs",
-    "verify:push": "node scripts/verify-push.cjs",
+    "verify:push": "node scripts/verify-push.cjs && node --experimental-detect-module --import ./scripts/prayer-times/harness/register.mjs scripts/verify-push-foreground.mjs",
     "verify:rules": "node scripts/verify-rules.mjs",
     "verify:quran-audio": "node --import ./scripts/ui-harness/register.mjs scripts/verify-quran-audio.mjs",
     "verify:premium": "node --import ./scripts/ui-harness/register.mjs scripts/verify-premium.mjs",

@@ -63,9 +63,14 @@ export default function App() {
     // Save this device's FCM token on every sign-in and whenever it rotates
     // (a one-off call at launch ran before auth was restored, leaving tokens unsaved/stale)
     const stopPushTokenSync = NotificationService.startPushTokenSync();
+    // Android: show Circle pushes that arrive while the app is open
+    const stopForegroundPush = NotificationService.startForegroundPushDisplay();
     // Clear badge on initial mount
     NotificationService.clearBadge();
-    return stopPushTokenSync;
+    return () => {
+      stopPushTokenSync();
+      stopForegroundPush();
+    };
   }, []);
 
   useEffect(() => {

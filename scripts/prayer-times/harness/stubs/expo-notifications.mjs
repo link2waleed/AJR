@@ -3,7 +3,9 @@ export const AndroidImportance = { UNKNOWN: 0, UNSPECIFIED: 1, NONE: 2, MIN: 3, 
 export const SchedulableTriggerInputTypes = { DATE: 'date', DAILY: 'daily' };
 export const scheduled = [];
 export const channels = new Map();
-export const setNotificationHandler = () => {};
+// What the app asks for when a notification arrives while it is open
+export let notificationHandler = null;
+export const setNotificationHandler = (h) => { notificationHandler = h; };
 // What the phone's settings say (tests change it)
 export const permission = { status: 'granted', ios: { allowsAlert: true } };
 export const getPermissionsAsync = async () => JSON.parse(JSON.stringify(permission));
