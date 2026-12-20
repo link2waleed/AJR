@@ -28,6 +28,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getHijriCorrection, parseHijriCorrection, setHijriCorrection } from './prayer/hijri';
 import { notifySeasonChange } from '../components/seasonal/seasonClock';
+import FreeAccess from './freeAccess';
 
 export const HIJRI_CORRECTION_KEY = 'hijri.correction';
 /** Download the config at most this often (launch and returns to the app). */
@@ -100,6 +101,8 @@ const refresh = async ({ force = false } = {}) => {
             const config = await require('../update-screens/UpdateService').default.fetchRemoteConfig();
             if (!config) return;
             lastFetchedAt = Date.now();
+            // The same download carries the free-access switch
+            await FreeAccess.applyRemoteConfig(config).catch(() => { });
             await applyRemoteConfig(config);
         } catch (e) {
             console.warn('[HijriCorrection] refresh failed:', e?.message);

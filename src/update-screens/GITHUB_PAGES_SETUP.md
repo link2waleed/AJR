@@ -133,6 +133,37 @@ White Days pop-up and notification. Apps pick it up at launch and when reopened
 
 ---
 
+## Free Access for Everyone (e.g. Ramadan)
+
+Switches the paywall off for everyone between two dates (build 33 and later).
+Add `freeAccess` to `config.json`:
+
+```json
+"freeAccess": { "from": "2027-02-07", "until": "2027-03-10" }
+```
+
+| Field | Meaning |
+|---|---|
+| `from` | First free day (`YYYY-MM-DD`, the phone's own date). Optional: without it, free from now. |
+| `until` | Last free day (included). Optional: without it, free until you remove the field. |
+
+While it is on:
+- Nobody is sent to the paywall: not at app start, not after sign-in, not at the end of onboarding.
+- Every feature is open. Profile shows **AJR Premium: "Free for everyone until 10 Mar"** with a **Free** badge.
+- Tapping that card still shows the plans, with a note that AJR is free until that date,
+  so people can subscribe before it ends.
+- Paying subscribers are not affected: their subscription and billing carry on as usual.
+
+When it ends (the day after `until`, or when you remove the field), people without a
+subscription see the paywall the next time they open the app.
+
+Apps read it at launch (before deciding on the paywall) and when reopened (at most every
+hour), and keep it offline. Remove the field, or add `"enabled": false`, to switch it off
+early. A typo (e.g. a date not written `YYYY-MM-DD`, or `from` after `until`) is ignored,
+so the paywall stays: check the app after editing.
+
+---
+
 ## Finding Your iOS App Store ID
 
 1. Open the App Store on your iPhone

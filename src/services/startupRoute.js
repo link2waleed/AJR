@@ -7,6 +7,13 @@
  */
 
 import { isGrandfatheredUser as defaultIsGrandfathered } from './subscriptionAccess';
+import FreeAccess from './freeAccess';
+
+/** Free access for everyone switched on in the remote config (e.g. Ramadan). */
+const defaultIsFreeAccess = async () => {
+    await FreeAccess.ready();
+    return FreeAccess.isActive();
+};
 
 // ── Once-a-day splash ────────────────────────────────────────
 
@@ -81,10 +88,18 @@ export const resolveAccessRoute = async ({
     RevenueCat = require('./RevenueCatService').default,
     Firebase = require('./FirebaseService').default,
     isGrandfatheredUser = defaultIsGrandfathered,
+    isFreeAccess = defaultIsFreeAccess,
     log = console,
 }) => {
     // 1. Accounts created before the paywall launched keep full access
     if (isGrandfatheredUser(user)) return { name: 'MainApp' };
+
+    // Free for everyone right now (remote config, saved on the phone)
+    try {
+        if (await isFreeAccess()) return { name: 'MainApp' };
+    } catch (e) {
+        log.warn?.('[Access] Free access check failed:', e?.message);
+    }
 
     // 2. Paid subscription (RevenueCat caches the entitlement on device)
     try {
@@ -118,7 +133,7 @@ export const resolveStartupRoute = async ({ checkForUpdates, hardUpdateState = '
     const deps = REQUIRED.every((k) => k in overrides)
         ? { isGrandfatheredUser: defaultIsGrandfathered, authTimeoutMs: 5000, log: console, ...overrides }
         : { ...defaultDeps(), ...overrides };
-    const { auth, RevenueCat, Firebase, Storage, isGrandfatheredUser, log } = deps;
+    const { auth, RevenueCat, Firebase, Storage, isGrandfatheredUser, isFreeAccess, log } = deps;
 
     if (checkForUpdates) {
         const updateResult = await checkForUpdates();
@@ -133,7 +148,7 @@ export const resolveStartupRoute = async ({ checkForUpdates, hardUpdateState = '
     if (!user) return { name: 'Welcome' };
 
     const accessRoute = (knownUserData) =>
-        resolveAccessRoute({ user, knownUserData, RevenueCat, Firebase, isGrandfatheredUser, log });
+        resolveAccessRoute({ user, knownUserData, RevenueCat, Firebase, isGrandfatheredUser, isFreeAccess, log });
 
     let completedLocally;
     try {

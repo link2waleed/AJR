@@ -33,16 +33,20 @@
  *     "iosUrl":     "https://apps.apple.com/pk/app/ajr-deen-accountability/id6758246710"
  *   }
 ,
- *   "hijriCorrection": { "days": -1, "from": "2027-02-08" }
+ *   "hijriCorrection": { "days": -1, "from": "2027-02-08" },
+ *   "freeAccess": { "from": "2027-02-07", "until": "2027-03-10" }
  * }
  *   hijriCorrection (optional): shift every Islamic date by a day when Saudi
  *   Arabia's moon-sighting announcement differs from the Umm al-Qura calendar.
  *   See services/hijriCorrection.js. Remove it (or set "days": 0) to undo.
+ *   freeAccess (optional): no paywall for anyone between these local dates
+ *   (both inclusive). See services/freeAccess.js. Remove it to switch it off.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
+import FreeAccess from '../services/freeAccess';
 
 // ── Configure this URL ───────────────────────────────────────────────────────
 // Repo github.com/link2waleed/ajr-config (GitHub Pages). Builds 32 and older read
@@ -172,6 +176,11 @@ async function checkForUpdates() {
     if (_cachedResult !== null) return _cachedResult;
 
     const remoteConfig = await fetchRemoteConfig();
+
+    // Free access for everyone (read before the splash decides on the paywall)
+    if (remoteConfig) {
+        await FreeAccess.applyRemoteConfig(remoteConfig).catch(() => { });
+    }
 
     if (!remoteConfig) {
         // Network unavailable or timed out — never block the user

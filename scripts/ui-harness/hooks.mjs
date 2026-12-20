@@ -13,6 +13,7 @@ const MODULES = {
     'expo-av': here('./shims/expo-av.mjs'),
     '@react-native-firebase/auth': here('./shims/auth.mjs'),
     '@react-native-firebase/firestore': here('./shims/firestore.mjs'),
+    '@react-native-async-storage/async-storage': here('../prayer-times/harness/stubs/async-storage.mjs'),
 };
 const BY_PATH = {
     '/src/services/RevenueCatService.js': here('./shims/revenuecat.mjs'),

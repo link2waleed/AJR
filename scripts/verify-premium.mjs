@@ -9,6 +9,7 @@
  *   3. where sign-in / sign-up / app start send the user (src/services/startupRoute.js)
  *   4. that Profile and the Premium screen show "Active", not "Upgrade",
  *      to anyone with access (source check of the screens)
+ *   5. free access for everyone from the remote config (src/services/freeAccess.js)
  */
 
 import { readFileSync } from 'node:fs';
@@ -20,6 +21,8 @@ const src = (p) => new URL(`../src/${p}`, import.meta.url);
 const { isGrandfatheredUser, GRANDFATHER_CUTOFF } = await import(src('services/subscriptionAccess.js').href);
 const { SubscriptionProvider } = await import(src('context/SubscriptionContext.js').href);
 const { resolveAccessRoute } = await import(src('services/startupRoute.js').href);
+const { default: FreeAccess, parseFreeAccess, isFreeAccessOn, localDay, FREE_ACCESS_KEY } = await import(src('services/freeAccess.js').href);
+const { store: asyncStore } = await import('../scripts/prayer-times/harness/stubs/async-storage.mjs');
 
 let failures = 0;
 let checks = 0;
@@ -150,7 +153,11 @@ const conditionsShowing = (ast, texts) => {
     traverse(ast, {
         ConditionalExpression(p) {
             const shown = [...strings(p.node.consequent), ...strings(p.node.alternate)];
-            if (shown.some((s) => texts.includes(s))) found.push({ test: p.node.test, line: p.node.loc.start.line });
+            // A condition inside the "has access" branch of a hasPremiumAccess check (e.g. which
+            // kind of access) is decided by full access too
+            const insidePremium = !!p.find((q) => q.key === 'consequent' && q.parentPath?.isConditionalExpression()
+                && testUses(q.parentPath.node.test, 'hasPremiumAccess'));
+            if (shown.some((s) => texts.includes(s))) found.push({ test: p.node.test, line: p.node.loc.start.line, insidePremium });
         },
     });
     return found;
@@ -160,7 +167,7 @@ const testUses = (test, name) => test.type === 'Identifier' ? test.name === name
 {
     const ast = parse('screens/ProfileScreen.js');
     const conds = conditionsShowing(ast, ['Upgrade', 'Active', 'Subscribe to access AJR', 'Active — Full access to AJR']);
-    ok(conds.length >= 2 && conds.every((c) => testUses(c.test, 'hasPremiumAccess') && !testUses(c.test, 'isProUser')),
+    ok(conds.length >= 2 && conds.every((c) => (testUses(c.test, 'hasPremiumAccess') || c.insidePremium) && !testUses(c.test, 'isProUser')),
         `Profile: the "Active" / "Upgrade" badge and its subtitle are decided by full access, not by paid subscription (${conds.length} places)`);
 }
 {
@@ -191,7 +198,7 @@ const testUses = (test, name) => test.type === 'Identifier' ? test.name === name
                 const rel = full.pathname.split('/src/')[1];
                 let ast; try { ast = parse(rel); } catch { continue; }
                 for (const c of conditionsShowing(ast, ['Upgrade', 'Subscribe to access AJR'])) {
-                    if (!testUses(c.test, 'hasPremiumAccess')) offenders.push(`${rel}:${c.line}`);
+                    if (!testUses(c.test, 'hasPremiumAccess') && !c.insidePremium) offenders.push(`${rel}:${c.line}`);
                 }
             }
         }
@@ -212,6 +219,105 @@ for (const screen of ['SignInScreen', 'SignUpScreen']) {
         },
     });
     ok(usesShared && !ownCheck, `${screen.replace('Screen', '')}: uses the same access rules as app start`);
+}
+
+// ── 5. Free access for everyone (remote config) ─────────────────────────────
+
+print('\nFree access for everyone (remote config)\n');
+const dayOffset = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return localDay(d); };
+const at = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+{
+    const w = parseFreeAccess({ from: '2027-02-07', until: '2027-03-10' });
+    ok(w?.from === '2027-02-07' && w?.until === '2027-03-10', 'reads { from, until }');
+    ok(!isFreeAccessOn(w, at('2027-02-06')), 'the day before "from" → paywall');
+    ok(isFreeAccessOn(w, at('2027-02-07')) && isFreeAccessOn(w, new Date(2027, 1, 7, 0, 1)), '"from" day, from just after midnight → free');
+    ok(isFreeAccessOn(w, new Date(2027, 2, 10, 23, 59)), '"until" day, up to midnight → free');
+    ok(!isFreeAccessOn(w, new Date(2027, 2, 11, 0, 1)), 'the day after "until" → paywall');
+    ok(isFreeAccessOn(parseFreeAccess({}), at('2030-01-01')) && isFreeAccessOn(parseFreeAccess({ until: '2027-03-10' }), at('2026-12-20')),
+        'no dates → free until removed; only "until" → free from now');
+    ok([null, undefined, 'yes', true, [], { enabled: false }, { enabled: 'false', from: '2027-02-07' },
+        { from: '7 Feb 2027' }, { until: '2027-02-30' }, { from: '2027-03-10', until: '2027-02-07' }]
+        .every((v) => parseFreeAccess(v) === null),
+        'missing, switched off ("enabled": false) or malformed (bad date, from after until) → off, paywall stays');
+}
+{
+    FreeAccess._reset(); asyncStore.clear();
+    ok(!FreeAccess.isActive(), 'nothing downloaded yet → off');
+    await FreeAccess.applyRemoteConfig({ hardUpdate: {}, freeAccess: { from: dayOffset(-1), until: dayOffset(1) } });
+    ok(FreeAccess.isActive() && JSON.parse(asyncStore.get(FREE_ACCESS_KEY))?.until === dayOffset(1),
+        'downloaded window covering today → on, and saved on the phone');
+    FreeAccess._reset();
+    await FreeAccess.ready();
+    ok(FreeAccess.isActive(), 'next launch offline → the saved window still applies');
+    await FreeAccess.applyRemoteConfig({ hardUpdate: {} });
+    ok(!FreeAccess.isActive() && JSON.parse(asyncStore.get(FREE_ACCESS_KEY)) === null,
+        'field removed from the config → off (also on the phone)');
+}
+const freeFor = async (window) => {
+    FreeAccess._reset(); asyncStore.clear();
+    await FreeAccess.applyRemoteConfig({ freeAccess: window });
+};
+{
+    await freeFor({ from: dayOffset(-3), until: dayOffset(3) });
+    const r = await access({ user: NEW_USER });
+    ok(r.name === 'MainApp' && r.rcCalls === 0, 'free access on: new user without a subscription → into the app, no paywall');
+    ok((await access({ user: NEW_USER, rcOffline: true, fsOffline: true })).name === 'MainApp', 'free access on, offline → into the app');
+    await freeFor({ from: dayOffset(-10), until: dayOffset(-1) });
+    ok((await access({ user: NEW_USER })).name === 'Subscription', 'free access ended yesterday → paywall again');
+    ok((await access({ user: NEW_USER, subscribed: true })).name === 'MainApp', 'free access ended → subscribers still get in');
+    await freeFor({ from: dayOffset(1), until: dayOffset(5) });
+    ok((await access({ user: NEW_USER })).name === 'Subscription', 'free access starts tomorrow → paywall today');
+}
+{
+    await freeFor({ from: dayOffset(-3), until: dayOffset(3) });
+    const p = await provider({ user: NEW_USER });
+    ok(p.value.hasPremiumAccess && p.value.isFreeAccess && p.value.freeAccessOnly && p.value.freeAccessUntil === dayOffset(3)
+        && !p.value.isProUser, 'free access on: every feature open, shown as free (not as a subscriber), with its end date');
+    await FreeAccess.applyRemoteConfig({});
+    await settle();
+    ok(!p.value.hasPremiumAccess && !p.value.isFreeAccess, 'switched off while the app is open → access follows');
+    p.unmount();
+}
+{
+    await freeFor({ from: dayOffset(-3), until: dayOffset(3) });
+    const p = await provider({ user: NEW_USER, subscribed: true });
+    ok(p.value.hasPremiumAccess && p.value.isProUser && !p.value.freeAccessOnly, 'subscriber during free access → still shown as a subscriber');
+    p.unmount();
+    const g = await provider({ user: OLD_USER });
+    ok(g.value.hasPremiumAccess && !g.value.freeAccessOnly, 'grandfathered user during free access → shown as before');
+    g.unmount();
+}
+{
+    FreeAccess._reset(); asyncStore.clear();
+    asyncStore.set(FREE_ACCESS_KEY, JSON.stringify({ from: dayOffset(-1), until: null }));
+    const p = await provider({ user: NEW_USER });
+    ok(p.value.hasPremiumAccess && p.value.freeAccessOnly && p.value.freeAccessUntil === null,
+        'window saved on an earlier launch → screens show free access straight away');
+    p.unmount();
+    FreeAccess._reset(); asyncStore.clear();
+}
+{
+    const ast = parse('screens/SubscriptionScreen.js');
+    let skips = false;
+    let plansForFree = false;
+    traverse(ast, {
+        CallExpression(p) {
+            const c = p.node.callee;
+            if (c.type === 'MemberExpression' && c.property.name === 'replace' && p.node.arguments[0]?.value === 'FinalSetup'
+                && p.findParent((q) => q.isIfStatement() && testUses(q.node.test, 'skipPaywall'))) skips = true;
+        },
+        IfStatement(p) {
+            if (strings(p.node.consequent).includes('AJR Premium Active') && testUses(p.node.test, 'freeAccessOnly')) plansForFree = true;
+        },
+    });
+    const source = readFileSync(src('screens/SubscriptionScreen.js'), 'utf8');
+    ok(skips && /skipPaywall\s*=\s*isFreeAccess\s*&&\s*!fromSettings/.test(source),
+        'Premium screen during free access: onboarding goes straight on to the final step (no paywall)');
+    ok(plansForFree, 'Premium screen from Profile during free access: plans still shown, so people can subscribe before it ends');
+    const update = readFileSync(src('update-screens/UpdateService.js'), 'utf8');
+    const hijri = readFileSync(src('services/hijriCorrection.js'), 'utf8');
+    ok(/FreeAccess\.applyRemoteConfig\(remoteConfig\)/.test(update) && /FreeAccess\.applyRemoteConfig\(config\)/.test(hijri),
+        'the switch is read with the startup config download and with the hourly re-check');
 }
 
 print(failures ? `\n${failures} of ${checks} premium access check(s) FAILED\n` : `\nAll ${checks} premium access checks passed\n`);

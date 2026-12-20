@@ -20,6 +20,7 @@ import FirebaseService from '../services/FirebaseService';
 import StorageService from '../services/StorageService';
 import { useTheme } from '../context/ThemeContext';
 import { useSubscription } from '../context/SubscriptionContext';
+import { formatFreeAccessDay } from '../services/freeAccess';
 import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
@@ -70,7 +71,7 @@ const ProfileScreen = ({ navigation }) => {
 
     // Subscription state
     // Grandfathered users have full access without a subscription: show them the same as subscribers
-    const { hasPremiumAccess } = useSubscription();
+    const { hasPremiumAccess, freeAccessOnly, freeAccessUntil } = useSubscription();
 
     // Delete account state
     const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -405,7 +406,11 @@ const ProfileScreen = ({ navigation }) => {
                     <View style={styles.ajrPlusContent}>
                         <Text style={styles.ajrPlusTitle}>AJR Premium</Text>
                         <Text style={styles.ajrPlusSubtitle}>
-                            {hasPremiumAccess ? 'Active — Full access to AJR' : 'Subscribe to access AJR'}
+                            {hasPremiumAccess
+                                ? (freeAccessOnly
+                                    ? (freeAccessUntil ? `Free for everyone until ${formatFreeAccessDay(freeAccessUntil)}` : 'Free for everyone right now')
+                                    : 'Active — Full access to AJR')
+                                : 'Subscribe to access AJR'}
                         </Text>
                     </View>
                     <View style={[
@@ -416,7 +421,7 @@ const ProfileScreen = ({ navigation }) => {
                             styles.ajrPlusStatusText,
                             hasPremiumAccess ? styles.ajrPlusStatusTextActive : styles.ajrPlusStatusTextInactive,
                         ]}>
-                            {hasPremiumAccess ? 'Active' : 'Upgrade'}
+                            {hasPremiumAccess ? (freeAccessOnly ? 'Free' : 'Active') : 'Upgrade'}
                         </Text>
                     </View>
                 </TouchableOpacity>

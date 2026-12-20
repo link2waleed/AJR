@@ -14,6 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { colors, typography, spacing, borderRadius } from '../theme';
 import { useSubscription } from '../context/SubscriptionContext';
+import { formatFreeAccessDay } from '../services/freeAccess';
 import { wp, hp, fs as rfs, wpx, hpx } from '../utils/responsive';
 
 const { width: screenWidth, height: screenHeight } = Dimensions.get('window');
@@ -26,6 +27,9 @@ const SubscriptionScreen = ({ navigation, route }) => {
         purchasing,
         isProUser,
         hasPremiumAccess,
+        isFreeAccess,
+        freeAccessOnly,
+        freeAccessUntil,
         purchaseMonthly,
         purchaseYearly,
         restorePurchases,
@@ -35,6 +39,12 @@ const SubscriptionScreen = ({ navigation, route }) => {
 
     const [selectedPlan, setSelectedPlan] = useState('yearly'); // Default to yearly (best value / free trial)
     const fromSettings = route?.params?.fromSettings;
+    // Free for everyone right now (remote config): onboarding skips the paywall
+    const skipPaywall = isFreeAccess && !fromSettings;
+
+    useEffect(() => {
+        if (skipPaywall) navigation.replace('FinalSetup', route?.params);
+    }, [skipPaywall]);
 
     // Get prices from RevenueCat offerings (fallback to static prices)
     const monthlyPrice = offerings?.availablePackages?.find(
@@ -78,8 +88,11 @@ const SubscriptionScreen = ({ navigation, route }) => {
         }
     };
 
-    // Already has full access (subscriber or grandfathered) — show active status
-    if (hasPremiumAccess && fromSettings) {
+    if (skipPaywall) return <View style={styles.container} />;
+
+    // Already has full access (subscriber or grandfathered) — show active status.
+    // Free access alone still shows the plans, so people can subscribe before it ends.
+    if (hasPremiumAccess && !freeAccessOnly && fromSettings) {
         return (
             <View style={styles.container}>
                 <TouchableOpacity
@@ -141,6 +154,17 @@ const SubscriptionScreen = ({ navigation, route }) => {
                 <Text style={styles.subtitle}>
                     Everything you need to stay consistent on your journey.
                 </Text>
+
+                {freeAccessOnly && (
+                    <View style={styles.freeNote}>
+                        <Ionicons name="gift-outline" size={22} color={colors.primary.sage} />
+                        <Text style={styles.freeNoteText}>
+                            {freeAccessUntil
+                                ? `AJR is free for everyone until ${formatFreeAccessDay(freeAccessUntil)}. Subscribe to keep full access after that.`
+                                : 'AJR is free for everyone right now. Subscribe to keep full access afterwards.'}
+                        </Text>
+                    </View>
+                )}
 
                 {/* Bullets */}
                 <View style={styles.bulletsContainer}>
@@ -428,6 +452,25 @@ const styles = StyleSheet.create({
         lineHeight: rfs(24),
         paddingHorizontal: spacing.md,
         marginBottom: spacing.xl,
+    },
+
+    freeNote: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: 'rgba(91, 109, 90, 0.08)',
+        borderRadius: borderRadius.md,
+        paddingVertical: spacing.sm,
+        paddingHorizontal: spacing.md,
+        marginBottom: spacing.lg,
+        gap: spacing.sm,
+    },
+    freeNoteText: {
+        flex: 1,
+        flexShrink: 1,
+        fontSize: rfs(14),
+        fontFamily: 'Jost_400Regular',
+        color: colors.text.black,
+        lineHeight: rfs(20),
     },
 
     // ── Bullets ──

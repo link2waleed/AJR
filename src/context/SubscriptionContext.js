@@ -14,13 +14,17 @@ import auth from '@react-native-firebase/auth';
 import RevenueCatService, { ENTITLEMENT_ID } from '../services/RevenueCatService';
 import FirebaseService from '../services/FirebaseService';
 import { isGrandfatheredUser } from '../services/subscriptionAccess';
+import FreeAccess, { isFreeAccessOn } from '../services/freeAccess';
 
 // ── Context & Hook ──────────────────────────────────────────────────────────
 
 const SubscriptionContext = createContext({
     isProUser: false,        // paid subscription (RevenueCat)
     isGrandfathered: false,  // account predates the paywall — free full access
-    hasPremiumAccess: false, // isProUser || isGrandfathered: use this for "has full access" UI
+    isFreeAccess: false,     // free for everyone right now (remote config, e.g. Ramadan)
+    freeAccessOnly: false,   // has access only because of isFreeAccess (no subscription, not grandfathered)
+    freeAccessUntil: null,   // last free day "YYYY-MM-DD", or null (no end date / not free)
+    hasPremiumAccess: false, // isProUser || isGrandfathered || isFreeAccess: use this for "has full access" UI
     offerings: null,
     customerInfo: null,
     loading: true,
@@ -50,7 +54,19 @@ export const SubscriptionProvider = ({ children }) => {
     const [customerInfo, setCustomerInfo] = useState(null);
     const [loading, setLoading] = useState(true);
     const [purchasing, setPurchasing] = useState(false);
+    const [freeAccessWindow, setFreeAccessWindow] = useState(() => FreeAccess.get());
+    const [, setForegroundAt] = useState(0); // re-check the free-access dates on return to the app
     const initRef = useRef(false);
+
+    // Free access for everyone (remote config): follow changes and the date
+    useEffect(() => {
+        const unsubscribe = FreeAccess.subscribe(setFreeAccessWindow);
+        FreeAccess.ready().then(() => setFreeAccessWindow(FreeAccess.get())).catch(() => { });
+        const sub = AppState.addEventListener('change', (state) => {
+            if (state === 'active') setForegroundAt(Date.now());
+        });
+        return () => { unsubscribe(); sub?.remove?.(); };
+    }, []);
 
     /**
      * Check entitlement from customer info object
@@ -292,10 +308,15 @@ export const SubscriptionProvider = ({ children }) => {
         }
     }, []);
 
+    const isFreeAccess = isFreeAccessOn(freeAccessWindow);
+
     const value = {
         isProUser,
         isGrandfathered,
-        hasPremiumAccess: isProUser || isGrandfathered,
+        isFreeAccess,
+        freeAccessOnly: isFreeAccess && !isProUser && !isGrandfathered,
+        freeAccessUntil: isFreeAccess ? freeAccessWindow?.until ?? null : null,
+        hasPremiumAccess: isProUser || isGrandfathered || isFreeAccess,
         offerings,
         customerInfo,
         loading,

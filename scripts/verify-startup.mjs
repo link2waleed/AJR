@@ -35,6 +35,7 @@ const scenario = ({
     onboardedLocally = true,
     storageThrows = false,
     update = { state: 'none' },
+    freeAccess = false,
 } = {}) => {
     const calls = { firestore: 0, rc: 0, setOnboarding: 0 };
     const auth = {
@@ -65,6 +66,7 @@ const scenario = ({
             getOnboardingCompleted: async () => { if (storageThrows) throw new Error('storage'); return onboardedLocally; },
             setOnboardingCompleted: async () => { calls.setOnboarding++; },
         },
+        isFreeAccess: async () => freeAccess,
         log: { warn() { }, error() { } },
     };
     return { deps, calls };
@@ -114,6 +116,13 @@ ok((await route({ userDoc: { isProUser: true } })).name === 'MainApp', 'Firestor
 }
 ok((await route({ rcThrows: true, userDoc: { isProUser: true } })).name === 'MainApp', 'RevenueCat fails but Firestore pro → MainApp');
 ok((await route({ rcThrows: true, userDocThrows: true })).name === 'Subscription', 'everything offline, not grandfathered → Subscription');
+{
+    const r = await route({ freeAccess: true, rcThrows: true, userDocThrows: true });
+    ok(r.name === 'MainApp' && r.calls.rc === 0 && r.calls.firestore === 0,
+        'free access for everyone (remote config) → MainApp without the paywall or any network call');
+}
+ok((await route({ freeAccess: true, onboardedLocally: false, userDoc: { 'onboarding-process': true } })).name === 'Name',
+    'free access does not skip unfinished onboarding → Name');
 
 // Onboarding not recorded on this device
 {
