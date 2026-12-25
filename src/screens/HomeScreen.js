@@ -1431,7 +1431,7 @@ const HomeScreen = ({ navigation }) => {
             </TouchableOpacity>
 
             {/* Ramadan Mubarak / Eid Mubarak */}
-            <SeasonalBanner banner={seasonalBanner} />
+            <SeasonalBanner banner={seasonalBanner} isEvening={isEvening} />
 
             {/* Next Prayer Card: tap opens Prayer Times (any day); refresh button on the right */}
             <TouchableOpacity

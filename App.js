@@ -13,6 +13,7 @@ import {
   Jost_400Regular,
   Jost_500Medium
 } from '@expo-google-fonts/jost';
+import { CormorantGaramond_500Medium } from '@expo-google-fonts/cormorant-garamond';
 
 import './src/services/FirebaseInit'; // Firebase init first
 import AppNavigator from './src/navigation/AppNavigator';
@@ -55,6 +56,7 @@ export default function App() {
     Jost_300Light,
     Jost_400Regular,
     Jost_500Medium,
+    CormorantGaramond_500Medium,
   });
   const appStateRef = useRef(AppState.currentState);
 

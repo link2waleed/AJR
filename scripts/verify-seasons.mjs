@@ -90,6 +90,14 @@ const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8')
 const home = src('screens/HomeScreen.js');
 const bannerAt = home.indexOf('<SeasonalBanner');
 ok(bannerAt > home.indexOf('styles.locationRight') && bannerAt < home.indexOf('style={styles.nextPrayerCard}'), 'Home: banner sits between the date card and the next-prayer card');
+{
+    const banner = src('components/seasonal/SeasonalBanner.js');
+    ok(/<SeasonalBanner[^>]*isEvening=\{isEvening\}/.test(home) && !/ImageBackground|backgroundColor|\.jpg/.test(banner),
+        'Home: the greeting is part of the background (no box) and follows the day / evening theme');
+    const font = banner.match(/fontFamily: '([^']+)'/)[1];
+    const app = readFileSync(new URL('../App.js', import.meta.url), 'utf8');
+    ok(app.split(font).length - 1 >= 2, `Home: the greeting's font (${font}) is loaded at startup`);
+}
 ok(home.includes('<SeasonalPopup') && /useSeasonal\(\{ blocked: softUpdateVisible \}\)/.test(home), 'Home: pop-ups wait while the update prompt is showing');
 {
     // Home renders twice (evening image / day gradient): both must include the pop-ups
