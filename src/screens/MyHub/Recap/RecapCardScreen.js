@@ -12,12 +12,9 @@ import { R, RoundButton, AjrMark, ItemIcon, useRecap } from './RecapUI';
 /** The shareable card itself (also what gets saved as an image). */
 export const RecapShareCard = ({ card }) => (
     <LinearGradient colors={[R.cardTop, R.cardBottom]} style={styles.card}>
-        <View style={styles.cardHead}>
-            <View style={styles.brand}>
-                <AjrMark size={18} />
-                <Text maxFontSizeMultiplier={1} style={styles.brandText}>AJR</Text>
-            </View>
-            <View style={styles.tag}><Text maxFontSizeMultiplier={1} style={styles.tagText}>My Ibadah</Text></View>
+        <View style={styles.brand}>
+            <AjrMark size={18} />
+            <Text maxFontSizeMultiplier={1} style={styles.brandText}>AJR</Text>
         </View>
 
         <Text maxFontSizeMultiplier={1} style={styles.titleTop}>{card.titleTop}</Text>
@@ -53,11 +50,6 @@ export const RecapShareCard = ({ card }) => (
         </View>
 
         <Text maxFontSizeMultiplier={1} style={styles.blessing}>{card.blessing}</Text>
-
-        <View style={styles.cardFoot}>
-            <Text maxFontSizeMultiplier={1} style={styles.footText}>ajrapp.com</Text>
-            <Text maxFontSizeMultiplier={1} style={styles.footText}>My Ibadah Recap</Text>
-        </View>
     </LinearGradient>
 );
 
@@ -152,11 +144,8 @@ const styles = StyleSheet.create({
     errorText: { color: R.muted, textAlign: 'center', fontSize: 15, paddingHorizontal: 24 },
     shot: { borderRadius: 24, overflow: 'hidden' },
     card: { borderRadius: 24, padding: 20, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.9)' },
-    cardHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 },
-    brand: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    brand: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 18 },
     brandText: { fontSize: 16, color: R.deep, letterSpacing: 1, fontFamily: 'LibreBaskerville_400Regular' },
-    tag: { backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
-    tagText: { fontSize: 12, color: R.ink },
     titleTop: { fontSize: 30, fontWeight: '600', color: R.title },
     titleBottom: { fontSize: 30, fontWeight: '600', color: R.ink, marginTop: -2 },
     period: { fontSize: 13, color: R.muted, marginTop: 6, marginBottom: 16 },
@@ -197,8 +186,6 @@ const styles = StyleSheet.create({
     dotOn: { backgroundColor: '#FFFFFF' },
     dotOff: { backgroundColor: 'rgba(255,255,255,0.28)' },
     blessing: { fontSize: 14, fontStyle: 'italic', color: R.muted, lineHeight: 20, marginTop: 16 },
-    cardFoot: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 22 },
-    footText: { fontSize: 11, color: R.muted, flexShrink: 1 },
     actions: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingBottom: 12, paddingTop: 4 },
     action: {
         flex: 1,
