@@ -26,6 +26,7 @@ import * as Clipboard from 'expo-clipboard';
 import AJRRings from '../../components/AJRRings';
 import auth from '@react-native-firebase/auth';
 import challengesData from '../../data/challanges.json';
+import { useNudgeSender } from '../../hooks/useNudgeSender';
 import RamadanChallengeCard from '../../components/seasonal/RamadanChallengeCard';
 import CollapsibleCard, { useOpenSections } from '../../components/CollapsibleCard';
 import { seasonNow, onSeasonPreviewChange } from '../../components/seasonal/seasonClock';
@@ -173,8 +174,6 @@ const CircleDetailScreen = ({ navigation, route }) => {
     const [showOptionsMenu, setShowOptionsMenu] = useState(false);
     const [actionLoading, setActionLoading] = useState(false);
     const [nudges, setNudges] = useState([]);
-    const [showNudgeModal, setShowNudgeModal] = useState(false);
-    const [sendingNudge, setSendingNudge] = useState(false);
     // Group activity stats state
     const [memberActivityStats, setMemberActivityStats] = useState(null);
 
@@ -365,20 +364,10 @@ const CircleDetailScreen = ({ navigation, route }) => {
         "🤍 Every ring counts—keep going."
     ];
 
-    const handleSendNudge = async (message) => {
-        try {
-            setSendingNudge(true);
-            const currentUser = auth().currentUser;
-            const memberMe = members.find(m => m.userId === currentUser?.uid);
-            const senderName = memberMe?.name || 'Someone';
-
-            await FirebaseService.sendCircleNudge(circleId, message, senderName);
-            setShowNudgeModal(false);
-        } catch (error) {
-            Alert.alert('Error', 'Failed to send nudge. Please try again.');
-        } finally {
-            setSendingNudge(false);
-        }
+    const nudgeSender = useNudgeSender(circleId);
+    const handleSendNudge = (message) => {
+        const memberMe = members.find(m => m.userId === auth().currentUser?.uid);
+        nudgeSender.send(message, memberMe?.name || 'Someone');
     };
 
     const handleInviteFriends = () => {
@@ -869,7 +858,7 @@ const CircleDetailScreen = ({ navigation, route }) => {
                         action={(
                             <TouchableOpacity
                                 style={styles.activeBadge}
-                                onPress={() => setShowNudgeModal(true)}
+                                onPress={nudgeSender.open}
                                 accessibilityRole="button"
                                 accessibilityLabel="Send a nudge"
                             >
@@ -1060,16 +1049,16 @@ const CircleDetailScreen = ({ navigation, route }) => {
 
                 {/* Nudge Selection Modal */}
                 <Modal
-                    visible={showNudgeModal}
+                    visible={nudgeSender.visible}
                     transparent={true}
                     animationType="slide"
-                    onRequestClose={() => setShowNudgeModal(false)}
+                    onRequestClose={nudgeSender.close}
                 >
                     <View style={styles.nudgeModalOverlay}>
                         <View style={styles.nudgeModalContainer}>
                             <View style={styles.nudgeModalHeader}>
                                 <Text style={styles.nudgeModalTitle}>Send Encouragement</Text>
-                                <TouchableOpacity onPress={() => setShowNudgeModal(false)}>
+                                <TouchableOpacity onPress={nudgeSender.close}>
                                     <Ionicons name="close" size={24} color={colors.text.black} />
                                 </TouchableOpacity>
                             </View>
@@ -1080,7 +1069,6 @@ const CircleDetailScreen = ({ navigation, route }) => {
                                     key={index}
                                     style={styles.nudgeOptionBtn}
                                     onPress={() => handleSendNudge(option)}
-                                    disabled={sendingNudge}
                                 >
                                     <Text style={styles.nudgeOptionText}>{option}</Text>
                                 </TouchableOpacity>

@@ -4,10 +4,10 @@
  * AJR list, who in the Circle has done it (live), and a button to mark it done or undo.
  * With `onToggle`, tapping the header folds it to one line (title + done button).
  */
-import React, { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, Image } from 'react-native';
+import React from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Image } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import FirebaseService from '../../services/FirebaseService';
+import { useRamadanCompletion } from '../../hooks/useRamadanCompletion';
 import { Crescent, Ornament, GOLD, DEEP_GREEN, CREAM } from './SeasonalArt';
 
 const HEADER_ART = require('../../../assets/images/seasonal/banner-ramadan.jpg');
@@ -17,43 +17,13 @@ const MUTED = '#5E6B65';
 const initial = (name) => (String(name || '').trim()[0] || '?').toUpperCase();
 
 const RamadanChallengeCard = ({ challenge, members = [], currentUserId, expanded = true, onToggle }) => {
-    const [completed, setCompleted] = useState(new Set());
-    const [saving, setSaving] = useState(false);
     const memberIds = members.map((m) => m.userId).filter(Boolean);
-    const idsKey = memberIds.join(',');
-
-    useEffect(() => {
-        if (!challenge) return undefined;
-        return FirebaseService.listenToRamadanChallenge(challenge.key, memberIds, setCompleted);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [challenge?.key, idsKey]);
+    const { completed, isDone, toggle } = useRamadanCompletion(challenge?.key, memberIds, currentUserId);
 
     if (!challenge) return null;
     const total = Math.max(memberIds.length, 1);
     const doneCount = memberIds.filter((id) => completed.has(id)).length;
-    const isDone = completed.has(currentUserId);
     const percent = Math.round((doneCount / total) * 100);
-
-    const toggle = async () => {
-        if (saving) return;
-        setSaving(true);
-        // Show it straight away; the live listener confirms
-        const flip = (prev, add) => {
-            const next = new Set(prev);
-            if (add) next.add(currentUserId); else next.delete(currentUserId);
-            return next;
-        };
-        setCompleted((prev) => flip(prev, !isDone));
-        try {
-            await FirebaseService.setRamadanChallengeDone(challenge.key, !isDone);
-        } catch (e) {
-            console.error('Ramadan challenge update failed:', e);
-            setCompleted((prev) => flip(prev, isDone));
-            Alert.alert('Error', 'Could not update the challenge. Please try again.');
-        } finally {
-            setSaving(false);
-        }
-    };
 
     const Header = onToggle ? TouchableOpacity : View;
     const headerProps = onToggle ? {
@@ -94,21 +64,14 @@ const RamadanChallengeCard = ({ challenge, members = [], currentUserId, expanded
                     <TouchableOpacity
                         style={[styles.compactButton, isDone && styles.compactButtonDone]}
                         onPress={toggle}
-                        disabled={saving}
                         activeOpacity={0.85}
                         accessibilityRole="button"
                         accessibilityState={{ checked: isDone }}
                         accessibilityLabel={isDone ? 'Completed today' : 'Mark as completed'}
                         accessibilityHint={isDone ? 'Marks today’s challenge as not done' : 'Marks today’s challenge as done'}
                     >
-                        {saving ? (
-                            <ActivityIndicator size="small" color={isDone ? DEEP_GREEN : CREAM} />
-                        ) : (
-                            <>
-                                <Ionicons name={isDone ? 'checkmark-circle' : 'ellipse-outline'} size={16} color={isDone ? GOLD : CREAM} />
-                                <Text style={isDone ? styles.compactButtonTextDone : styles.compactButtonText}>{isDone ? 'Done' : 'Mark done'}</Text>
-                            </>
-                        )}
+                        <Ionicons name={isDone ? 'checkmark-circle' : 'ellipse-outline'} size={16} color={isDone ? GOLD : CREAM} />
+                        <Text style={isDone ? styles.compactButtonTextDone : styles.compactButtonText}>{isDone ? 'Done' : 'Mark done'}</Text>
                     </TouchableOpacity>
                 </View>
             )}
@@ -148,15 +111,12 @@ const RamadanChallengeCard = ({ challenge, members = [], currentUserId, expanded
                 <TouchableOpacity
                     style={[styles.button, isDone && styles.buttonDone]}
                     onPress={toggle}
-                    disabled={saving}
                     activeOpacity={0.85}
                     accessibilityRole="button"
                     accessibilityState={{ checked: isDone }}
                     accessibilityHint={isDone ? 'Marks today’s challenge as not done' : 'Marks today’s challenge as done'}
                 >
-                    {saving ? (
-                        <ActivityIndicator size="small" color={isDone ? DEEP_GREEN : CREAM} />
-                    ) : isDone ? (
+                    {isDone ? (
                         <>
                             <Ionicons name="checkmark-circle" size={20} color={GOLD} />
                             <Text style={styles.buttonTextDone}>Completed today</Text>
